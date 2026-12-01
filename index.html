@@ -6,6 +6,7 @@
 <title>BIG Généalogie</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230d3a30'/%3E%3Cpath d='M16 9v6M9 21v-3h14v3M16 15v3' stroke='%23e3a51c' stroke-width='2' fill='none'/%3E%3Ccircle cx='16' cy='8' r='3' fill='%23e3a51c'/%3E%3Ccircle cx='9' cy='23' r='3' fill='%23fff'/%3E%3Ccircle cx='23' cy='23' r='3' fill='%23fff'/%3E%3C/svg%3E">
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<script>{const p=new URLSearchParams(location.search).get("palette");if(/^[abc]$/.test(p||""))document.documentElement.dataset.pal=p}</script>
 <style>
 /* VOICE everyday, chaleureux mais net
    IDEA un arbre généalogique classique posé sur une table à dessin : fiches reliées par des traits, éventail des ancêtres
@@ -13,7 +14,11 @@
    COLOUR fond gris-vert clair à trame de points, barre vert profond #0d3a30, or #e3a51c pour la personne au centre, bleu/rose discrets par côté
    TYPE Plus Jakarta Sans 800 + Inter
    LAYOUT barre fixe ; à gauche fiche détaillée + liste, à droite le grand plan de l'arbre ; téléphone : arbre puis fiche puis liste */
-:root{color-scheme:light dark;--bg:light-dark(#eef2ef,#0a0f0d);--surface:light-dark(#ffffff,#141c18);--ink:light-dark(#14201b,#e7efea);--mute:light-dark(#5a6862,#9fb0a8);--line:light-dark(#dbe3de,#24302b);--line2:light-dark(#b8c6be,#3a4a43);--dot:light-dark(#c9d4ce,#1f2a25);--wire:light-dark(#93a79c,#4a5d54);--bar:#0d3a30;--barink:#eef6f1;--band:#0d3a30;--bandink:#eef6f1;--acc:light-dark(#0f6b55,#6fd3b0);--gold:#e3a51c;--M:light-dark(#3f78c9,#7fb0f0);--F:light-dark(#cf4f78,#f08fae);--n:light-dark(#8a958f,#6f7c75);--sage:light-dark(#d9e8df,#1f3a2f);--err:light-dark(#b3261e,#ff8a80)}
+:root{color-scheme:light dark;--bg:light-dark(#eef2ef,#0a0f0d);--surface:light-dark(#ffffff,#141c18);--ink:light-dark(#14201b,#e7efea);--mute:light-dark(#5a6862,#9fb0a8);--line:light-dark(#dbe3de,#24302b);--line2:light-dark(#b8c6be,#3a4a43);--dot:light-dark(#c9d4ce,#1f2a25);--wire:light-dark(#93a79c,#4a5d54);--bar:#0d3a30;--barink:#eef6f1;--band:#0d3a30;--bandink:#eef6f1;--acc:light-dark(#0f6b55,#6fd3b0);--gold:#e3a51c;--priink:#1d1503;--barline:transparent;--M:light-dark(#3f78c9,#7fb0f0);--F:light-dark(#cf4f78,#f08fae);--n:light-dark(#8a958f,#6f7c75);--sage:light-dark(#d9e8df,#1f3a2f);--err:light-dark(#b3261e,#ff8a80)}
+/* ambiances à l'essai (?palette=a|b|c) */
+:root[data-pal=a]{--bg:light-dark(#f5f6fb,#0b0d14);--surface:light-dark(#fff,#151826);--ink:light-dark(#111827,#e8eaf2);--mute:light-dark(#6b7280,#9aa1b5);--line:light-dark(#e6e8f0,#262a3d);--line2:light-dark(#d2d6e2,#363b52);--dot:light-dark(#dfe2ec,#1d2133);--wire:light-dark(#a9b0c4,#4a5170);--bar:light-dark(#ffffff,#151826);--barink:light-dark(#111827,#e8eaf2);--barline:light-dark(#e6e8f0,#262a3d);--acc:light-dark(#4f46e5,#a5b4fc);--gold:light-dark(#5b5bf0,#8b8ff7);--priink:light-dark(#fff,#0b0d14);--M:light-dark(#3b82f6,#7fb0f7);--F:light-dark(#ec4899,#f49ac7);--sage:light-dark(#eef0ff,#22264a)}
+:root[data-pal=b]{--bg:light-dark(#fbf8f4,#12100e);--surface:light-dark(#fff,#1c1916);--ink:light-dark(#1f1b16,#f3ede6);--mute:light-dark(#6f665c,#a99f94);--line:light-dark(#efe8df,#2c2722);--line2:light-dark(#ddd2c5,#3d3630);--dot:light-dark(#ebe2d6,#231f1b);--wire:light-dark(#c4b6a6,#5a5047);--bar:light-dark(#ffffff,#1c1916);--barink:light-dark(#1f1b16,#f3ede6);--barline:light-dark(#efe8df,#2c2722);--acc:light-dark(#0e7c7b,#5fd1cc);--gold:light-dark(#f0603f,#ff8a6b);--priink:light-dark(#fff,#1c1209);--M:light-dark(#2f80c9,#7fb6ec);--F:light-dark(#d9467a,#f394b6);--sage:light-dark(#fdebe4,#3a2620)}
+:root[data-pal=c]{--bg:light-dark(#f1f5f9,#020617);--surface:light-dark(#fff,#0f172a);--ink:light-dark(#0f172a,#e2e8f0);--mute:light-dark(#64748b,#94a3b8);--line:light-dark(#e2e8f0,#1e293b);--line2:light-dark(#cbd5e1,#334155);--dot:light-dark(#d6dde7,#111c30);--wire:light-dark(#94a3b8,#475569);--bar:#0f172a;--barink:#f1f5f9;--barline:transparent;--acc:light-dark(#0f766e,#5eead4);--gold:#2dd4bf;--priink:#042f2e;--M:light-dark(#3b82f6,#7fb0f7);--F:light-dark(#e11d74,#f49ac7);--sage:light-dark(#ccfbf1,#0f2f2c)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
@@ -22,19 +27,19 @@ img{max-width:100%}
 .pad{padding-left:max(4vw,16px,env(safe-area-inset-left,0px));padding-right:max(4vw,16px,env(safe-area-inset-right,0px))}
 .wrap{max-width:1440px;margin:0 auto}
 body::before{content:"";position:fixed;top:0;left:0;right:0;height:env(safe-area-inset-top,0px);background:var(--bar);z-index:6}
-.bar{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--bar);color:var(--barink);padding-block:12px}
+.bar{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--bar);border-bottom:1px solid var(--barline);color:var(--barink);padding-block:12px}
 .hd{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center}
 .logo{display:flex;align-items:center;gap:10px;margin:0;font:500 22px/1 'Plus Jakarta Sans',Inter,sans-serif;letter-spacing:-.02em;margin-right:auto;white-space:nowrap}
 .logo b{font-weight:800;color:var(--gold);letter-spacing:.01em}
-.hd select{font:500 15px Inter,sans-serif;background:rgb(255 255 255/.08);color:var(--barink);border:1px solid rgb(255 255 255/.25);border-radius:12px;padding:0 12px;min-height:42px;max-width:240px}
+.hd select{font:500 15px Inter,sans-serif;background:color-mix(in srgb,var(--barink) 6%,transparent);color:var(--barink);border:1px solid color-mix(in srgb,var(--barink) 25%,transparent);border-radius:12px;padding:0 12px;min-height:42px;max-width:240px}
 .hd select option{color:#14201b;background:#fff}
 h2{font:700 24px/1.15 'Plus Jakarta Sans',Inter,sans-serif;letter-spacing:-.02em;margin:0}
 h3{font:700 15px/1.3 'Plus Jakarta Sans',Inter,sans-serif;margin:0}
 .btn{min-height:42px;padding:0 16px;border-radius:12px;border:1px solid var(--line2);background:var(--surface);color:var(--ink);font:600 14.5px Inter,sans-serif;cursor:pointer;white-space:nowrap;display:inline-flex;align-items:center;gap:6px;justify-content:center}
 .btn:hover{border-color:var(--acc)}
-.btn.pri{background:var(--gold);border-color:var(--gold);color:#1d1503}
+.btn.pri{background:var(--gold);border-color:var(--gold);color:var(--priink)}
 .btn.pri:hover{filter:brightness(1.07)}
-.btn.ghostb{background:transparent;color:var(--barink);border-color:rgb(255 255 255/.3)}
+.btn.ghostb{background:transparent;color:var(--barink);border-color:color-mix(in srgb,var(--barink) 30%,transparent)}
 .btn.dan{color:var(--err)}
 .btn:disabled{opacity:.5;cursor:wait}
 .lnk{background:none;border:0;color:var(--acc);font:600 14px Inter,sans-serif;cursor:pointer;padding:6px 0;text-decoration:underline;text-underline-offset:3px;justify-self:start}
@@ -64,7 +69,7 @@ h3{font:700 15px/1.3 'Plus Jakarta Sans',Inter,sans-serif;margin:0}
 .canvas svg{position:absolute;inset:0;overflow:visible}
 .node{position:absolute;display:flex;align-items:center;gap:10px;padding:0 12px;background:var(--surface);border:1px solid var(--line);border-radius:14px;color:var(--ink);font:inherit;text-align:left;cursor:pointer;box-shadow:0 1px 2px rgb(0 0 0/.06);transition:transform .15s,border-color .15s}
 .node:hover{border-color:var(--acc);transform:translateY(-1px)}
-.node.focus{border:2px solid var(--gold);box-shadow:0 6px 18px -8px rgb(227 165 28/.6);cursor:default;padding:0 14px}
+.node.focus{border:2px solid var(--gold);box-shadow:0 6px 18px -8px color-mix(in srgb,var(--gold) 60%,transparent);cursor:default;padding:0 14px}
 .node.focus .nm{font:700 16px/1.2 'Plus Jakarta Sans',Inter,sans-serif}
 .node.ghost{border-style:dashed;background:color-mix(in srgb,var(--surface) 55%,transparent);color:var(--mute);justify-content:center;box-shadow:none}
 div.node.ghost{cursor:default}
@@ -164,7 +169,7 @@ const canPickContact=()=>'contacts' in navigator&&typeof navigator.contacts?.sel
 async function pickContactPhoto(){const r=await navigator.contacts.select(['name','icon'],{multiple:false});if(!r||!r.length)return undefined;return r[0].icon?.[0]||null}
 const pickBtn=(act,id)=>`<button type="button" class="btn" data-act="${act}"${id?` data-id="${esc(id)}"`:''}>Chercher dans mes contacts</button>`;
 const CFG={apiKey:'AIzaSyD1-yyYkyghH9jj1-1PYKG_p9-yG2JSueY',authDomain:'genealogie-lh7m3.firebaseapp.com',projectId:'genealogie-lh7m3',appId:'1:497538476887:web:e30870290a7d28c47d2c12'};
-const LOGO=`<svg width="34" height="34" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="rgb(255 255 255 / .08)"/><path d="M16 10v5M9 21v-3h14v3M16 15v3" stroke="#e3a51c" stroke-width="2" fill="none"/><circle cx="16" cy="8.5" r="3.2" fill="#e3a51c"/><circle cx="9" cy="23" r="3.2" fill="#eef6f1"/><circle cx="23" cy="23" r="3.2" fill="#eef6f1"/></svg>`;
+const LOGO=`<svg width="34" height="34" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" style="fill:color-mix(in srgb,var(--barink) 8%,transparent)"/><path d="M16 10v5M9 21v-3h14v3M16 15v3" style="stroke:var(--gold)" stroke-width="2" fill="none"/><circle cx="16" cy="8.5" r="3.2" style="fill:var(--gold)"/><circle cx="9" cy="23" r="3.2" style="fill:var(--barink)"/><circle cx="23" cy="23" r="3.2" style="fill:var(--barink)"/></svg>`;
 
 /* ---------- stockage ---------- */
 async function put(c,id,data){const d={...data};delete d.id;await db.collection(c).doc(id).set(d)}
