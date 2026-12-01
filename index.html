@@ -3,91 +3,121 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Généalogie familiale</title>
-<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<title>BIG Généalogie</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230d3a30'/%3E%3Cpath d='M16 9v6M9 21v-3h14v3M16 15v3' stroke='%23e3a51c' stroke-width='2' fill='none'/%3E%3Ccircle cx='16' cy='8' r='3' fill='%23e3a51c'/%3E%3Ccircle cx='9' cy='23' r='3' fill='%23fff'/%3E%3Ccircle cx='23' cy='23' r='3' fill='%23fff'/%3E%3C/svg%3E">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
-/* VOICE everyday, tender
-   IDEA un registre de famille : des fiches reliées génération par génération
-   PICTURE la vue famille de la personne choisie : grands-parents, parents, elle, ses unions et ses enfants
-   COLOUR blanc, encre vert-noir, vert sapin #17443a en bandeau, sauge, ocre pour la personne au centre
-   TYPE DM Serif Display + Inter
-   LAYOUT bandeau vert (titre, arbre, actions) ; dessous vue famille large + liste à gauche ; téléphone : vue puis liste */
-:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0f1513);--ink:light-dark(#16201c,#e8efe9);--mute:light-dark(#56645d,#a3b3aa);--line:light-dark(#dfe7e1,#27342e);--line2:light-dark(#b9c8bd,#3a4b43);--card:light-dark(#f3f7f4,#16201c);--band:#17443a;--bandink:#f1f6f2;--acc:light-dark(#17443a,#8fd0b1);--sage:light-dark(#d6e6da,#24392f);--ochre:#d99a1e;--m:light-dark(#d9e6f2,#1f3042);--f:light-dark(#f5dde3,#3e2530);--err:light-dark(#b3261e,#ff8a80)}
+/* VOICE everyday, chaleureux mais net
+   IDEA un arbre généalogique classique posé sur une table à dessin : fiches reliées par des traits, éventail des ancêtres
+   PICTURE l'arbre de la personne choisie (ascendants au-dessus, unions et enfants dessous) ou l'éventail sur 4-5 générations
+   COLOUR fond gris-vert clair à trame de points, barre vert profond #0d3a30, or #e3a51c pour la personne au centre, bleu/rose discrets par côté
+   TYPE Plus Jakarta Sans 800 + Inter
+   LAYOUT barre fixe ; à gauche fiche détaillée + liste, à droite le grand plan de l'arbre ; téléphone : arbre puis fiche puis liste */
+:root{color-scheme:light dark;--bg:light-dark(#eef2ef,#0a0f0d);--surface:light-dark(#ffffff,#141c18);--ink:light-dark(#14201b,#e7efea);--mute:light-dark(#5a6862,#9fb0a8);--line:light-dark(#dbe3de,#24302b);--line2:light-dark(#b8c6be,#3a4a43);--dot:light-dark(#c9d4ce,#1f2a25);--wire:light-dark(#93a79c,#4a5d54);--bar:#0d3a30;--barink:#eef6f1;--band:#0d3a30;--bandink:#eef6f1;--acc:light-dark(#0f6b55,#6fd3b0);--gold:#e3a51c;--M:light-dark(#3f78c9,#7fb0f0);--F:light-dark(#cf4f78,#f08fae);--n:light-dark(#8a958f,#6f7c75);--sage:light-dark(#d9e8df,#1f3a2f);--err:light-dark(#b3261e,#ff8a80)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
 [hidden]{display:none!important}
 img{max-width:100%}
-.pad{padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
-.wrap{max-width:1240px;margin:0 auto}
-.top{background:var(--band);color:var(--bandink);margin-top:calc(-1*env(safe-area-inset-top,0px));padding-top:calc(env(safe-area-inset-top,0px) + 22px);padding-bottom:22px}
-.hd{display:flex;flex-wrap:wrap;gap:14px 20px;align-items:center}
-h1{font:400 clamp(32px,5vw,44px)/1.05 'DM Serif Display',Georgia,serif;letter-spacing:-.02em;margin:0;flex:1 1 auto}
-h2{font:400 26px/1.1 'DM Serif Display',Georgia,serif;margin:0 0 12px}
-.hd select{font:500 16px Inter,sans-serif;background:rgb(255 255 255/.1);color:var(--bandink);border:1px solid rgb(255 255 255/.35);border-radius:22px;padding:0 14px;min-height:44px;max-width:260px}
-.hd select option{color:#16201c;background:#fff}
-.btn{min-height:44px;padding:0 18px;border-radius:22px;border:1px solid var(--line2);background:var(--bg);color:var(--ink);font:500 15px Inter,sans-serif;cursor:pointer;white-space:nowrap}
+.pad{padding-left:max(4vw,16px,env(safe-area-inset-left,0px));padding-right:max(4vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1440px;margin:0 auto}
+body::before{content:"";position:fixed;top:0;left:0;right:0;height:env(safe-area-inset-top,0px);background:var(--bar);z-index:6}
+.bar{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--bar);color:var(--barink);padding-block:12px}
+.hd{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center}
+.logo{display:flex;align-items:center;gap:10px;margin:0;font:500 22px/1 'Plus Jakarta Sans',Inter,sans-serif;letter-spacing:-.02em;margin-right:auto;white-space:nowrap}
+.logo b{font-weight:800;color:var(--gold);letter-spacing:.01em}
+.hd select{font:500 15px Inter,sans-serif;background:rgb(255 255 255/.08);color:var(--barink);border:1px solid rgb(255 255 255/.25);border-radius:12px;padding:0 12px;min-height:42px;max-width:240px}
+.hd select option{color:#14201b;background:#fff}
+h2{font:700 24px/1.15 'Plus Jakarta Sans',Inter,sans-serif;letter-spacing:-.02em;margin:0}
+h3{font:700 15px/1.3 'Plus Jakarta Sans',Inter,sans-serif;margin:0}
+.btn{min-height:42px;padding:0 16px;border-radius:12px;border:1px solid var(--line2);background:var(--surface);color:var(--ink);font:600 14.5px Inter,sans-serif;cursor:pointer;white-space:nowrap;display:inline-flex;align-items:center;gap:6px;justify-content:center}
 .btn:hover{border-color:var(--acc)}
-.btn.pri{background:var(--ochre);border-color:var(--ochre);color:#1d1503}
+.btn.pri{background:var(--gold);border-color:var(--gold);color:#1d1503}
 .btn.pri:hover{filter:brightness(1.07)}
-.btn.ghostb{background:transparent;color:var(--bandink);border-color:rgb(255 255 255/.4)}
+.btn.ghostb{background:transparent;color:var(--barink);border-color:rgb(255 255 255/.3)}
 .btn.dan{color:var(--err)}
 .btn:disabled{opacity:.5;cursor:wait}
-.lnk{background:none;border:0;color:var(--acc);font:500 14px Inter,sans-serif;cursor:pointer;padding:6px 0;text-decoration:underline;text-underline-offset:3px;justify-self:start}
-.main{display:grid;gap:28px;padding-block:28px 56px}
-@media(min-width:880px){.main{grid-template-columns:270px minmax(0,1fr)}.side{order:-1}}
-.side{border-right:1px solid var(--line);padding-right:20px}
-@media(max-width:879px){.side{border-right:0;padding-right:0;border-top:1px solid var(--line);padding-top:20px}}
-.side input{width:100%;margin-bottom:10px}
-.plist{display:grid;gap:2px;max-height:70vh;overflow:auto}
-.prow{display:flex;gap:10px;align-items:center;width:100%;padding:8px;border:0;border-radius:10px;background:none;color:var(--ink);font:inherit;text-align:left;cursor:pointer}
-.prow:hover{background:var(--card)}
+.lnk{background:none;border:0;color:var(--acc);font:600 14px Inter,sans-serif;cursor:pointer;padding:6px 0;text-decoration:underline;text-underline-offset:3px;justify-self:start}
+.menu{position:relative}
+.menu summary{list-style:none}
+.menu summary::-webkit-details-marker{display:none}
+.menu .pop{position:absolute;right:0;top:calc(100% + 6px);background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:14px;padding:6px;display:grid;min-width:220px;box-shadow:0 10px 30px -12px rgb(0 0 0/.35)}
+.menu .pop button{background:none;border:0;text-align:left;padding:10px 12px;border-radius:10px;font:500 15px Inter,sans-serif;color:var(--ink);cursor:pointer}
+.menu .pop button:hover{background:var(--bg)}
+.app{display:grid;gap:20px;padding-block:20px 48px;grid-template-columns:minmax(0,1fr);grid-template-areas:"stage" "side"}
+@media(min-width:1000px){.app{grid-template-columns:330px minmax(0,1fr);grid-template-areas:"side stage";align-items:start}}
+.side{grid-area:side;display:grid;gap:16px}
+@media(min-width:1000px){.side{position:sticky;top:84px}}
+.main-col{grid-area:stage;display:grid;gap:10px}
+.cardx{background:var(--surface);border:1px solid var(--line);border-radius:20px;padding:20px}
+.tools{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
+.seg{display:inline-flex;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:3px}
+.seg button{border:0;background:none;padding:8px 16px;border-radius:9px;font:600 14px Inter,sans-serif;color:var(--mute);cursor:pointer;min-height:36px}
+.seg button.on{background:var(--bar);color:var(--barink)}
+.zoom{display:inline-flex;align-items:center;gap:4px}
+.zoom button{width:38px;height:38px;border-radius:10px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font:600 18px Inter,sans-serif;cursor:pointer}
+.zoom .zl{font-size:13px;color:var(--mute);min-width:44px;text-align:center;font-variant-numeric:tabular-nums}
+.board{position:relative;border:1px solid var(--line);border-radius:20px;background-color:var(--bg);background-image:radial-gradient(var(--dot) 1.2px,transparent 1.4px);background-size:22px 22px;overflow:auto;max-height:max(480px,calc(100svh - 170px));min-height:200px}
+@media(min-width:1000px){.board{min-height:360px}}
+.canvas{position:relative;margin:0 auto}
+.canvas svg{position:absolute;inset:0;overflow:visible}
+.node{position:absolute;display:flex;align-items:center;gap:10px;padding:0 12px;background:var(--surface);border:1px solid var(--line);border-radius:14px;color:var(--ink);font:inherit;text-align:left;cursor:pointer;box-shadow:0 1px 2px rgb(0 0 0/.06);transition:transform .15s,border-color .15s}
+.node:hover{border-color:var(--acc);transform:translateY(-1px)}
+.node.focus{border:2px solid var(--gold);box-shadow:0 6px 18px -8px rgb(227 165 28/.6);cursor:default;padding:0 14px}
+.node.focus .nm{font:700 16px/1.2 'Plus Jakarta Sans',Inter,sans-serif}
+.node.ghost{border-style:dashed;background:color-mix(in srgb,var(--surface) 55%,transparent);color:var(--mute);justify-content:center;box-shadow:none}
+div.node.ghost{cursor:default}
+.node .plus{font-size:20px;line-height:1;color:var(--acc)}
+.tx{display:grid;min-width:0}
+.nm{font-weight:600;font-size:14px;line-height:1.25;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.yr{font-size:12.5px;color:var(--mute);white-space:nowrap}
+.badge{position:absolute;left:50%;bottom:-10px;transform:translateX(-50%);font-size:11px;line-height:18px;padding:0 8px;border-radius:9px;background:var(--surface);border:1px solid var(--line2);color:var(--mute);white-space:nowrap}
+.av{width:var(--s);height:var(--s);flex:none;border-radius:50%;object-fit:cover;display:grid;place-items:center;font:700 calc(var(--s)*.34) 'Plus Jakarta Sans',Inter,sans-serif;border:2px solid var(--sx);background:color-mix(in srgb,var(--sx) 16%,var(--surface));color:var(--ink)}
+.av.M{--sx:var(--M)}.av.F{--sx:var(--F)}.av.n{--sx:var(--n)}
+.fan{display:block;width:100%;height:auto}
+.fan .sec{cursor:pointer}
+.fan .sec:hover path{stroke:var(--acc);stroke-width:2.5}
+.fan text{fill:var(--ink);pointer-events:none}
+.legend{display:flex;gap:18px;justify-content:center;font-size:13px;color:var(--mute);padding:0 0 14px}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:4px;margin-right:6px;vertical-align:-1px}
+.det{display:grid;gap:16px}
+.dhead{display:flex;gap:16px;align-items:center}
+.dhead .yr{font-size:14px}
+.facts{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;margin:0;font-size:15px}
+.facts dt{color:var(--mute);font-size:13.5px;padding-top:1px}
+.facts dd{margin:0;overflow-wrap:anywhere}
+.grp{display:grid;gap:8px}
+.grp p{margin:0;font-size:13.5px;color:var(--mute)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{display:inline-flex;align-items:center;gap:7px;padding:4px 12px 4px 4px;border-radius:20px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:500 14px Inter,sans-serif;cursor:pointer}
+.chip:hover{border-color:var(--acc)}
+.ulist{display:grid;gap:8px;margin:0;padding:0;list-style:none}
+.ulist li{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;font-size:14px}
+.ulist small{color:var(--mute);font-size:13px}
+.side input[type=search]{width:100%;margin:10px 0 6px}
+.plist{display:grid;gap:2px;max-height:42vh;overflow:auto;margin:0 -8px}
+.prow{display:flex;gap:10px;align-items:center;width:100%;padding:7px 8px;border:0;border-radius:12px;background:none;color:var(--ink);font:inherit;font-size:15px;text-align:left;cursor:pointer}
+.prow:hover{background:var(--bg)}
 .prow.on{background:var(--sage)}
-.prow small{display:block;color:var(--mute);font-size:13px}
+.prow small{display:block;color:var(--mute);font-size:12.5px}
 .mute{color:var(--mute);font-size:14px}
-.view{display:grid;gap:0}
-.tier{display:grid;gap:8px;justify-items:center}
-.glabel{margin:0;font-size:13px;color:var(--mute)}
-.gen{display:flex;flex-wrap:wrap;gap:12px;justify-content:center}
-.pair{display:flex;gap:8px;padding:8px;border-radius:14px;background:var(--card)}
-.stem{width:2px;height:22px;background:var(--line2);margin:6px auto}
-.pc{display:flex;flex-direction:column;align-items:center;gap:6px;width:150px;padding:14px 10px;border:1px solid var(--line);border-radius:14px;background:var(--bg);color:var(--ink);font:inherit;cursor:pointer;text-align:center}
-.pc:hover{border-color:var(--acc)}
-.pc.sm{width:112px;padding:10px 6px;font-size:14px}
-.pc.big{width:220px;border:2px solid var(--ochre);padding:20px 14px;cursor:default}
-.pc.big .nm{font:400 24px/1.1 'DM Serif Display',Georgia,serif}
-.pc.ghost{border-style:dashed;color:var(--mute);background:transparent}
-.nm{font-weight:600;line-height:1.25;overflow-wrap:anywhere}
-.yr{font-size:13px;color:var(--mute);white-space:nowrap}
-.av{width:var(--s);height:var(--s);flex:none;border-radius:50%;object-fit:cover;display:grid;place-items:center;background:var(--sage);color:var(--ink);font-weight:600;font-size:calc(var(--s)*.36)}
-.av.M{background:var(--m)}.av.F{background:var(--f)}
-.focus{display:flex;flex-wrap:wrap;gap:20px 32px;justify-content:center;align-items:center}
-.facts{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;margin:0;max-width:420px}
-.facts dt{color:var(--mute);font-size:14px;padding-top:2px}
-.facts dd{margin:0}
-.facts button{background:none;border:0;padding:0;color:var(--acc);font:inherit;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
-.unions{display:grid;gap:14px;width:100%;margin-top:6px}
-.union{display:grid;grid-template-columns:auto minmax(0,1fr);gap:16px;align-items:start;padding:16px;border:1px solid var(--line);border-radius:16px}
-@media(max-width:560px){.union{grid-template-columns:minmax(0,1fr);justify-items:center}}
-.umeta{margin:0 0 10px;font-weight:500}
-.kids{display:flex;flex-wrap:wrap;gap:10px}
-.empty{text-align:center;padding:64px 16px;display:grid;gap:14px;justify-items:center}
-.empty h2{font-size:clamp(30px,5vw,42px)}
-.ov{position:fixed;inset:0;background:rgb(10 20 16/.5);overflow:auto;padding:max(24px,env(safe-area-inset-top,0px)) 12px 24px;z-index:10}
-.panel{background:var(--bg);width:min(760px,100%);margin:0 auto;border-radius:18px;padding:clamp(18px,4vw,30px);display:grid;gap:18px}
+.empty{text-align:center;padding:72px 16px;display:grid;gap:14px;justify-items:center;grid-column:1/-1}
+.empty h2{font-size:clamp(28px,4.5vw,40px)}
+.empty p{max-width:46ch;margin:0}
+.ov{position:fixed;inset:0;background:rgb(6 16 12/.55);overflow:auto;padding:max(24px,env(safe-area-inset-top,0px)) 12px 24px;z-index:10}
+.panel{background:var(--surface);width:min(760px,100%);margin:0 auto;border-radius:20px;padding:clamp(18px,4vw,30px);display:grid;gap:18px}
 .phd{display:flex;justify-content:space-between;align-items:start;gap:12px}
 .steps{display:flex;flex-wrap:wrap;gap:6px;list-style:none;margin:0;padding:0}
-.steps li{font-size:13px;padding:4px 12px;border-radius:14px;background:var(--card);color:var(--mute)}
-.steps li.on{background:var(--band);color:var(--bandink)}
+.steps li{font-size:13px;padding:4px 12px;border-radius:14px;background:var(--bg);color:var(--mute)}
+.steps li.on{background:var(--bar);color:var(--barink)}
 .steps li.done{background:var(--sage);color:var(--ink)}
 .fg{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px}
 label{display:grid;gap:4px;font-size:14px;color:var(--mute)}
-input,select,textarea{font:16px Inter,sans-serif;padding:10px 12px;border:1px solid var(--line2);border-radius:10px;background:var(--bg);color:var(--ink);min-height:44px}
+input,select,textarea{font:16px Inter,sans-serif;padding:10px 12px;border:1px solid var(--line2);border-radius:12px;background:var(--surface);color:var(--ink);min-height:44px}
 textarea{min-height:80px;resize:vertical}
-input:focus,select:focus,textarea:focus{outline:2px solid var(--ochre);outline-offset:1px}
-.slot{border:1px solid var(--line);border-radius:14px;padding:14px;display:grid;gap:10px;background:var(--card)}
-.sec{display:grid;gap:12px;padding-top:16px;border-top:1px solid var(--line)}
-.sec h3{margin:0;font:600 17px Inter,sans-serif}
+input:focus,select:focus,textarea:focus{outline:2px solid var(--gold);outline-offset:1px}
+.slot{border:1px solid var(--line);border-radius:14px;padding:14px;display:grid;gap:10px;background:var(--bg)}
+.sec2{display:grid;gap:12px;padding-top:16px;border-top:1px solid var(--line)}
 .chk{display:flex;align-items:center;gap:8px;color:var(--ink);font-size:15px}
 .chk input{min-height:0;width:20px;height:20px}
 .chks{display:flex;flex-wrap:wrap;gap:6px 18px}
@@ -99,12 +129,14 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--ochre);outline-o
 .foot .sp{flex:1}
 .err{color:var(--err);font-size:14px;margin:0}
 .recap{margin:0;padding-left:20px;display:grid;gap:4px}
-.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(16px + env(safe-area-inset-bottom,0px));background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:12px;font-size:14px;z-index:20;max-width:90vw}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(16px + env(safe-area-inset-bottom,0px));background:var(--ink);color:var(--surface);padding:10px 18px;border-radius:12px;font-size:14px;z-index:20;max-width:90vw}
+@media(max-width:600px){.logo{font-size:20px}.hd select{max-width:100%;flex:1 1 140px}}
+@media(prefers-reduced-motion:reduce){.node{transition:none}}
 </style>
 </head>
 <body>
-<header class="top pad"><div class="wrap hd" id="hd"><h1>Généalogie</h1></div></header>
-<main class="wrap main pad" id="main"><p class="mute">Chargement de vos arbres…</p></main>
+<header class="bar pad"><div class="wrap hd" id="hd"></div></header>
+<main class="wrap app pad" id="main"><p class="mute">Chargement des arbres…</p></main>
 <div id="modal"></div>
 <div class="toast" id="toast" hidden></div>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
@@ -116,16 +148,17 @@ const $=s=>document.querySelector(s);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const uid=p=>p+Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 const DP='jj/mm/aaaa ou aaaa';
-const S={trees:[],people:[],unions:[],tree:null,focus:null,q:'',ready:false,canEdit:false};
+const S={trees:[],people:[],unions:[],tree:null,focus:null,q:'',ready:false,canEdit:false,view:'tree',zoom:null,zf:1};
 let db=null,auth=null,M=null;
 const UK='genealogie-ui';
 const FAMILY_EMAIL='famille@genealogie-lh7m3.app';
 const CFG={apiKey:'AIzaSyD1-yyYkyghH9jj1-1PYKG_p9-yG2JSueY',authDomain:'genealogie-lh7m3.firebaseapp.com',projectId:'genealogie-lh7m3',appId:'1:497538476887:web:e30870290a7d28c47d2c12'};
+const LOGO=`<svg width="34" height="34" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="rgb(255 255 255 / .08)"/><path d="M16 10v5M9 21v-3h14v3M16 15v3" stroke="#e3a51c" stroke-width="2" fill="none"/><circle cx="16" cy="8.5" r="3.2" fill="#e3a51c"/><circle cx="9" cy="23" r="3.2" fill="#eef6f1"/><circle cx="23" cy="23" r="3.2" fill="#eef6f1"/></svg>`;
 
 /* ---------- stockage ---------- */
 async function put(c,id,data){const d={...data};delete d.id;await db.collection(c).doc(id).set(d)}
 async function del(c,id){await db.collection(c).doc(id).delete()}
-function prefs(save){try{if(save)localStorage.setItem(UK,JSON.stringify({tree:S.tree,focus:S.focus}));else Object.assign(S,JSON.parse(localStorage.getItem(UK)||'{}'))}catch(e){}}
+function prefs(save){try{if(save)localStorage.setItem(UK,JSON.stringify({tree:S.tree,focus:S.focus,view:S.view}));else{const p=JSON.parse(localStorage.getItem(UK)||'{}');S.tree=p.tree||null;S.focus=p.focus||null;S.view=p.view==='fan'?'fan':'tree'}}catch(e){}}
 let tt;function toast(m){const t=$('#toast');t.textContent=m;t.hidden=false;clearTimeout(tt);tt=setTimeout(()=>t.hidden=true,5000)}
 
 /* ---------- données ---------- */
@@ -134,58 +167,129 @@ const treePeople=t=>S.people.filter(p=>p.tree===t).sort((a,b)=>(a.last||'').loca
 const fullName=p=>p?([p.first,p.last].filter(Boolean).join(' ')||'Sans nom'):'Inconnu';
 const yr=d=>{const m=String(d||'').match(/\d{4}/);return m?m[0]:''};
 const years=p=>{const b=yr(p.birth),d=yr(p.death);if(!b&&!p.death)return '';return (b||'?')+(p.death?' – '+(d||'†'):'')};
-const parentsOf=p=>(p.parents||[]).map(P).filter(Boolean);
 const childrenOf=p=>S.people.filter(c=>(c.parents||[]).includes(p.id)).sort((a,b)=>(yr(a.birth)||'9999').localeCompare(yr(b.birth)||'9999'));
 const unionsOf=p=>S.unions.filter(u=>u.a===p.id||u.b===p.id).sort((a,b)=>(yr(a.married)||'9999').localeCompare(yr(b.married)||'9999'));
 const spouse=(u,p)=>u.a===p.id?u.b:u.a;
 const g=(p,m,f)=>p&&p.sex==='F'?f:m;
-const photoSrc=p=>p&&/^[0-9a-f]{32}$/.test(p.photoId||'')?'/_blob/'+p.photoId:(p&&/^data:image\/(jpeg|png|webp);base64,/.test(p.photoData||'')?p.photoData:'');
+const sx=p=>p&&p.sex==='M'?'M':p&&p.sex==='F'?'F':'n';
+const photoSrc=p=>p&&/^data:image\/(jpeg|png|webp);base64,/.test(p.photoData||'')?p.photoData:'';
 const initials=p=>p?((p.first||'')[0]||'')+((p.last||'')[0]||''):'?';
 const pdoc=(o,tree,parents)=>({tree,first:(o.first||'').trim(),last:(o.last||'').trim(),sex:o.sex||'',birth:(o.birth||'').trim(),birthPlace:(o.birthPlace||'').trim(),death:(o.death||'').trim(),deathPlace:(o.deathPlace||'').trim(),notes:(o.notes||'').trim(),parents:parents||[]});
 async function setParents(id,arr){const c=P(id);if(c)await put('people',id,{...c,parents:arr})}
 const sameSet=(a,b)=>a.length===b.length&&a.every(x=>b.includes(x));
+function orderedParents(p){const ps=(p?.parents||[]).map(P).filter(Boolean);let fa=ps.find(x=>x.sex==='M')||null,mo=ps.find(x=>x.sex==='F'&&x!==fa)||null;for(const x of ps){if(x===fa||x===mo)continue;if(!fa)fa=x;else if(!mo)mo=x}return [fa,mo]}
+function ancestors(f,n){const A=[[f]];for(let k=1;k<=n;k++){A[k]=[];for(let j=0;j<2**k;j++){const c=A[k-1][j>>1];A[k][j]=c?orderedParents(c)[j&1]:null}}return A}
 
 /* ---------- rendu principal ---------- */
-function av(p,s){const src=photoSrc(p);const c='av '+esc(p?.sex||'');return src?`<img class="${c}" style="--s:${s}px" src="${esc(src)}" alt="">`:`<span class="${c}" style="--s:${s}px">${esc(initials(p))}</span>`}
-function card(p,o={}){if(!p&&!S.canEdit)return `<div class="pc ghost${o.sm?' sm':''}" style="cursor:default"><span class="av" style="--s:${o.sm?40:52}px">?</span><span class="nm">Inconnu</span></div>`;
- if(!p)return `<button class="pc ghost${o.sm?' sm':''}" data-act="edit" data-id="${esc(o.of||'')}"><span class="av" style="--s:${o.sm?40:52}px">+</span><span class="nm">${esc(o.ghost||'Ajouter')}</span></button>`;
- return `<button class="pc${o.sm?' sm':''}" data-act="focus" data-id="${esc(p.id)}">${av(p,o.sm?40:52)}<span class="nm">${esc(fullName(p))}</span><span class="yr">${esc(years(p))}</span></button>`}
+function av(p,s){const src=photoSrc(p);const c='av '+sx(p);return src?`<img class="${c}" style="--s:${s}px" src="${esc(src)}" alt="">`:`<span class="${c}" style="--s:${s}px">${esc(initials(p))}</span>`}
+const chip=p=>`<button class="chip" data-act="focus" data-id="${esc(p.id)}">${av(p,26)}${esc(fullName(p))}</button>`;
 
 function render(){
  if(S.ready){if(!S.trees.find(t=>t.id===S.tree))S.tree=S.trees[0]?.id||null;const f=P(S.focus);if(!f||f.tree!==S.tree)S.focus=treePeople(S.tree)[0]?.id||null}
- const tr=[...S.trees].sort((a,b)=>(a.created||0)-(b.created||0));
- const ed=S.canEdit;
- $('#hd').innerHTML=`<h1>Généalogie</h1>${tr.length?`<select id="treeSel" aria-label="Arbre affiché">${tr.map(t=>`<option value="${esc(t.id)}"${t.id===S.tree?' selected':''}>${esc(t.name)}</option>`).join('')}</select>`:''}${ed?`${tr.length?'<button class="btn ghostb" data-act="newtree">Nouvel arbre</button><button class="btn pri" data-act="add">Ajouter une personne</button>':''}<button class="btn ghostb" data-act="pwd">Mot de passe</button><button class="btn ghostb" data-act="logout">Quitter le mode famille</button>`:'<button class="btn ghostb" data-act="login">Modifier (famille)</button>'}`;
+ const tr=[...S.trees].sort((a,b)=>(a.created||0)-(b.created||0)),ed=S.canEdit;
+ $('#hd').innerHTML=`<p class="logo">${LOGO}<span><b>BIG</b> Généalogie</span></p>${tr.length?`<select id="treeSel" aria-label="Arbre affiché">${tr.map(t=>`<option value="${esc(t.id)}"${t.id===S.tree?' selected':''}>${esc(t.name)}</option>`).join('')}</select>`:''}${ed?`${tr.length?'<button class="btn pri" data-act="add">+ Ajouter une personne</button>':''}<details class="menu"><summary class="btn ghostb">Mode famille ▾</summary><div class="pop"><button data-act="newtree">Créer un nouvel arbre</button><button data-act="pwd">Changer le mot de passe</button><button data-act="logout">Quitter le mode famille</button></div></details>`:'<button class="btn ghostb" data-act="login">Modifier (famille)</button>'}`;
  const m=$('#main');
  if(!S.ready){m.innerHTML='<p class="mute">Chargement des arbres…</p>';return}
- if(!S.tree){m.innerHTML=ed?`<div class="empty" style="grid-column:1/-1"><h2>Votre arbre commence ici</h2><p class="mute">Choisissez un nom d'arbre, puis ajoutez une première personne avec ses parents et ses enfants.</p><button class="btn pri" data-act="newtree">Créer mon premier arbre</button></div>`:`<div class="empty" style="grid-column:1/-1"><h2>L'arbre n'est pas encore rempli</h2><p class="mute">Les membres de la famille peuvent l'alimenter avec le mot de passe familial.</p><button class="btn pri" data-act="login">Se connecter</button></div>`;return}
+ if(!S.tree){m.innerHTML=ed?`<div class="empty"><h2>Votre arbre commence ici</h2><p class="mute">Donnez un nom à l'arbre, puis ajoutez une première personne avec ses parents et ses enfants.</p><button class="btn pri" data-act="newtree">Créer mon premier arbre</button></div>`:`<div class="empty"><h2>L'arbre n'est pas encore rempli</h2><p class="mute">Les membres de la famille peuvent l'alimenter avec le mot de passe familial.</p><button class="btn pri" data-act="login">Se connecter</button></div>`;return}
  const f=P(S.focus);
- if(!f){m.innerHTML=`<div class="empty" style="grid-column:1/-1"><h2>Cet arbre est vide</h2>${ed?'<button class="btn pri" data-act="add">Ajouter la première personne</button>':''}</div>`;return}
- m.innerHTML=`<section class="view">${viewHTML(f)}</section><aside class="side"><h2>Dans cet arbre</h2><input id="q" type="search" placeholder="Rechercher un nom" value="${esc(S.q)}" aria-label="Rechercher"><div class="plist" id="plist"></div></aside>`;
- renderList();
+ if(!f){m.innerHTML=`<div class="empty"><h2>Cet arbre est vide</h2>${ed?'<button class="btn pri" data-act="add">Ajouter la première personne</button>':''}</div>`;return}
+ const n=treePeople(S.tree).length;
+ m.innerHTML=`<section class="main-col"><div class="tools"><div class="seg" role="tablist"><button data-act="view" data-v="tree" class="${S.view==='tree'?'on':''}">Arbre</button><button data-act="view" data-v="fan" class="${S.view==='fan'?'on':''}">Éventail</button></div>${S.view==='tree'?`<div class="zoom"><button data-act="zout" aria-label="Dézoomer">−</button><span class="zl" id="zl"></span><button data-act="zin" aria-label="Zoomer">+</button><button data-act="zfit" class="btn" style="width:auto;font-size:13px;min-height:38px">Ajuster</button></div>`:`<span class="mute">${n} personne${n>1?'s':''} dans l'arbre</span>`}</div><div class="board" id="stage"></div></section>
+ <aside class="side"><div class="cardx det">${detailHTML(f)}</div><div class="cardx"><h3>Toutes les personnes · ${n}</h3><input id="q" type="search" placeholder="Rechercher un nom" value="${esc(S.q)}" aria-label="Rechercher"><div class="plist" id="plist"></div></div></aside>`;
+ renderList();drawStage();
 }
-function renderList(){const el=$('#plist');if(!el)return;const q=S.q.trim().toLowerCase();const all=treePeople(S.tree);const ps=all.filter(p=>!q||fullName(p).toLowerCase().includes(q));
- el.innerHTML=`<p class="mute">${all.length} personne${all.length>1?'s':''}</p>`+(ps.map(p=>`<button class="prow${p.id===S.focus?' on':''}" data-act="focus" data-id="${esc(p.id)}">${av(p,36)}<span>${esc(fullName(p))}<small>${esc(years(p))||'&nbsp;'}</small></span></button>`).join('')||'<p class="mute">Aucun résultat</p>')}
+function renderList(){const el=$('#plist');if(!el)return;const q=S.q.trim().toLowerCase();const ps=treePeople(S.tree).filter(p=>!q||fullName(p).toLowerCase().includes(q));
+ el.innerHTML=ps.map(p=>`<button class="prow${p.id===S.focus?' on':''}" data-act="focus" data-id="${esc(p.id)}">${av(p,36)}<span>${esc(fullName(p))}<small>${esc(years(p))||'&nbsp;'}</small></span></button>`).join('')||'<p class="mute" style="padding:0 8px">Aucun résultat</p>'}
 
-function viewHTML(f){
- const par=[0,1].map(i=>P((f.parents||[])[i]));
- const gps=par.map(pp=>pp?[0,1].map(i=>P((pp.parents||[])[i])):[null,null]);
- let h='';
- if(gps.flat().some(Boolean))h+=`<div class="tier"><p class="glabel">Grands-parents</p><div class="gen">${gps.map((gp,i)=>par[i]?`<div class="pair">${gp.map(x=>card(x,{sm:1,ghost:'Inconnu',of:par[i].id})).join('')}</div>`:'').join('')}</div></div><div class="stem"></div>`;
- h+=`<div class="tier"><p class="glabel">Parents</p><div class="gen">${par.map(pp=>card(pp,{ghost:'Ajouter un parent',of:f.id})).join('')}</div></div><div class="stem"></div>`;
+function detailHTML(f){
+ const par=(f.parents||[]).map(P).filter(Boolean);
  const sib=S.people.filter(s=>s.id!==f.id&&(s.parents||[]).some(x=>(f.parents||[]).includes(x)));
+ const kids=childrenOf(f),un=unionsOf(f);
  const age=(()=>{const b=+yr(f.birth),d=f.death?+yr(f.death):new Date().getFullYear();return b&&d&&d>=b?d-b:null})();
  const facts=[['Naissance',[f.birth,f.birthPlace&&'à '+f.birthPlace].filter(Boolean).join(' ')],['Décès',[f.death,f.deathPlace&&'à '+f.deathPlace].filter(Boolean).join(' ')],['Âge',age!=null?(f.death?'mort'+g(f,'','e')+' vers '+age+' ans':'environ '+age+' ans'):''],['Notes',f.notes]].filter(x=>x[1]);
- h+=`<div class="tier"><div class="focus"><div class="pc big">${av(f,112)}<span class="nm">${esc(fullName(f))}</span><span class="yr">${esc(years(f))}</span></div><div style="display:grid;gap:14px"><dl class="facts">${facts.map(([k,v])=>`<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}${sib.length?`<dt>Fratrie</dt><dd>${sib.map(s=>`<button data-act="focus" data-id="${esc(s.id)}">${esc(fullName(s))}</button>`).join(', ')}</dd>`:''}</dl>${S.canEdit?`<div><button class="btn pri" data-act="edit" data-id="${esc(f.id)}">Modifier la fiche</button></div>`:''}</div></div></div><div class="stem"></div>`;
- const kids=childrenOf(f),un=unionsOf(f),used=new Set();
- const blocks=un.map(u=>{const sp=P(spouse(u,f));const k=kids.filter(c=>(c.parents||[]).includes(spouse(u,f)));k.forEach(c=>used.add(c.id));
-  const meta=(u.married?`${g(f,'Marié','Mariée')} le ${u.married}`:'En couple')+(u.place?` à ${u.place}`:'')+(u.divorced?` · ${g(f,'divorcé','divorcée')} le ${u.divorced}`:'');
-  return `<div class="union">${card(sp,{ghost:'Conjoint inconnu',of:f.id})}<div><p class="umeta">${esc(meta)}</p><div class="kids">${k.map(c=>card(c,{sm:1})).join('')||'<span class="mute">Aucun enfant renseigné pour ce couple</span>'}</div></div></div>`});
- const rest=kids.filter(c=>!used.has(c.id));
- if(rest.length)blocks.push(`<div class="union"><div class="pc ghost" style="cursor:default"><span class="nm">Autre parent non renseigné</span></div><div><p class="umeta">Enfants</p><div class="kids">${rest.map(c=>card(c,{sm:1})).join('')}</div></div></div>`);
- h+=`<div class="tier"><p class="glabel">Unions et enfants</p><div class="unions">${blocks.join('')||`<div class="union" style="grid-template-columns:1fr;justify-items:center"><span class="mute">Aucun conjoint ni enfant pour l'instant</span>${S.canEdit?`<button class="btn" data-act="edit" data-id="${esc(f.id)}">Ajouter un conjoint ou un enfant</button>`:''}</div>`}</div></div>`;
- return h;
-}
+ const uli=un.map(u=>{const sp=P(spouse(u,f));if(!sp)return '';const t=(u.married?`${g(f,'marié','mariée')} le ${u.married}`:'en couple')+(u.place?` à ${u.place}`:'')+(u.divorced?`, ${g(f,'divorcé','divorcée')} le ${u.divorced}`:'');return `<li>${chip(sp)}<small>${esc(t)}</small></li>`}).join('');
+ return `<div class="dhead">${av(f,84)}<div><h2>${esc(fullName(f))}</h2><span class="yr">${esc(years(f))}</span></div></div>
+ ${facts.length?`<dl class="facts">${facts.map(([k,v])=>`<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>`:''}
+ ${par.length?`<div class="grp"><p>Parents</p><div class="chips">${par.map(chip).join('')}</div></div>`:''}
+ ${uli?`<div class="grp"><p>Unions</p><ul class="ulist">${uli}</ul></div>`:''}
+ ${kids.length?`<div class="grp"><p>Enfants</p><div class="chips">${kids.map(chip).join('')}</div></div>`:''}
+ ${sib.length?`<div class="grp"><p>Frères et sœurs</p><div class="chips">${sib.map(chip).join('')}</div></div>`:''}
+ ${S.canEdit?`<div><button class="btn pri" data-act="edit" data-id="${esc(f.id)}">Modifier la fiche</button></div>`:''}`}
+
+/* ---------- vue arbre ---------- */
+const CW=176,CH=64,GX=16,GY=64,FW=232,FH=84,GU=76,PAD=36;
+function treeLayout(f){
+ const A=ancestors(f,3);let depth=0;for(let k=1;k<=3;k++)if(A[k].some(Boolean))depth=k;if(S.canEdit)depth=Math.max(depth,1);
+ const nodes=[],lines=[],labels=[],pos={};
+ const sw=CW+GX,aw=Math.max(1,2**depth)*sw,cx=aw/2,y0=depth*(CH+GY);
+ const ln=(x1,y1,x2,y2,d)=>lines.push({x1,y1,x2,y2,d});
+ for(let k=1;k<=depth;k++)for(let j=0;j<2**k;j++){const p=A[k][j],child=A[k-1][j>>1];if(!child)continue;
+  if(!p&&!S.canEdit&&!A[k][j^1])continue;
+  const x=(j+.5)*2**(depth-k)*sw,y=(depth-k)*(CH+GY);pos[k+'_'+j]={x,y};nodes.push({p,x,y,w:CW,h:CH,of:child.id,role:j&1?'mère':'père'})}
+ for(let k=1;k<=depth;k++)for(let j=0;j<2**(k-1);j++){const a=pos[k+'_'+2*j],b=pos[k+'_'+(2*j+1)];if(!a&&!b)continue;
+  const c=k===1?{x:cx,y:y0}:pos[(k-1)+'_'+j];if(!c)continue;const yM=c.y-GY/2,xs=[c.x,a?.x,b?.x].filter(v=>v!=null);
+  ln(c.x,c.y,c.x,yM);ln(Math.min(...xs),yM,Math.max(...xs),yM);for(const q of [a,b])if(q)ln(q.x,q.y+CH,q.x,yM)}
+ nodes.push({p:f,x:cx,y:y0,w:FW,h:FH,focus:1});
+ const kids=childrenOf(f),groups=[],used=new Set(),ly=y0+FH/2;let nr=0,nl=0;
+ unionsOf(f).forEach((u,i)=>{const side=i%2===0?1:-1,n=side>0?nr++:nl++;const sid=spouse(u,f),sp=P(sid);
+  const sxp=cx+side*(FW/2+GU+CW/2+n*(CW+GU));nodes.push({p:sp,x:sxp,y:ly-CH/2,w:CW,h:CH,role:'conjoint'});
+  const inner=sxp-side*CW/2,ax=n===0?(cx+side*FW/2+inner)/2:inner-side*GU/2;
+  ln(n===0?cx+side*FW/2:inner-side*GU,ly,inner,ly,!!u.divorced);
+  if(u.married)labels.push({x:ax,y:ly-9,t:'∞ '+(yr(u.married)||u.married)});
+  if(u.divorced)labels.push({x:ax,y:ly+19,t:'div. '+(yr(u.divorced)||u.divorced)});
+  const k=kids.filter(c=>(c.parents||[]).includes(sid));k.forEach(c=>used.add(c.id));if(k.length)groups.push({ax,ay:ly,kids:k})});
+ const rest=kids.filter(c=>!used.has(c.id));if(rest.length)groups.push({ax:cx,ay:y0+FH,kids:rest});
+ groups.sort((a,b)=>a.ax-b.ax);const y1=y0+FH+GY;let right=-Infinity;
+ groups.forEach((gp,gi)=>{const w=gp.kids.length*CW+(gp.kids.length-1)*GX;let left=gp.ax-w/2;if(left<right+GX*2)left=right+GX*2;right=left+w;
+  const xs=gp.kids.map((c,i)=>left+CW/2+i*(CW+GX)),by=y1-GY/2+(gi-(groups.length-1)/2)*8;
+  ln(gp.ax,gp.ay,gp.ax,by);ln(Math.min(gp.ax,xs[0]),by,Math.max(gp.ax,xs.at(-1)),by);
+  gp.kids.forEach((c,i)=>{ln(xs[i],by,xs[i],y1);nodes.push({p:c,x:xs[i],y:y1,w:CW,h:CH,badge:childrenOf(c).length})})});
+ const minX=Math.min(...nodes.map(n=>n.x-n.w/2)),maxX=Math.max(...nodes.map(n=>n.x+n.w/2)),maxY=Math.max(...nodes.map(n=>n.y+n.h));
+ const dx=PAD-minX,dy=PAD;
+ nodes.forEach(n=>{n.x+=dx;n.y+=dy});lines.forEach(l=>{l.x1+=dx;l.x2+=dx;l.y1+=dy;l.y2+=dy});labels.forEach(l=>{l.x+=dx;l.y+=dy});
+ return {nodes,lines,labels,TW:maxX-minX+2*PAD,TH:maxY+2*PAD+10,fx:cx+dx,fy:y0+dy}}
+function nodeHTML(n){const st=`left:${n.x-n.w/2}px;top:${n.y}px;width:${n.w}px;height:${n.h}px`;const p=n.p;
+ if(!p){const lab=n.role==='conjoint'?'Conjoint inconnu':n.role==='mère'?'Mère inconnue':'Père inconnu';
+  return S.canEdit&&n.role!=='conjoint'?`<button class="node ghost" style="${st}" data-act="edit" data-id="${esc(n.of)}"><span class="plus">+</span><span class="nm">Ajouter ${n.role==='mère'?'la mère':'le père'}</span></button>`:`<div class="node ghost" style="${st}"><span class="nm">${lab}</span></div>`}
+ return `<button class="node${n.focus?' focus':''}" style="${st}" data-act="focus" data-id="${esc(p.id)}">${av(p,n.focus?58:42)}<span class="tx"><span class="nm">${esc(fullName(p))}</span><span class="yr">${esc(years(p))||'&nbsp;'}</span></span>${n.badge?`<span class="badge">${n.badge} enfant${n.badge>1?'s':''}</span>`:''}</button>`}
+function treeHTML(L,z){return `<div class="canvas" style="width:${L.TW}px;height:${L.TH}px;zoom:${z}"><svg width="${L.TW}" height="${L.TH}" aria-hidden="true">${L.lines.map(l=>`<line x1="${l.x1}" y1="${l.y1}" x2="${l.x2}" y2="${l.y2}" stroke="var(--wire)" stroke-width="2" stroke-linecap="round"${l.d?' stroke-dasharray="6 6"':''}/>`).join('')}${L.labels.map(l=>`<text x="${l.x}" y="${l.y}" text-anchor="middle" font-size="12" font-weight="600" fill="var(--mute)" style="paint-order:stroke;stroke:var(--bg);stroke-width:5px">${esc(l.t)}</text>`).join('')}</svg>${L.nodes.map(nodeHTML).join('')}</div>`}
+
+/* ---------- vue éventail ---------- */
+function fanHTML(f,W){
+ const A5=ancestors(f,5);let known=0;for(let k=1;k<=5;k++)if(A5[k].some(Boolean))known=k;
+ const N=Math.min(W>=700?5:4,Math.max(3,known+(S.canEdit?1:0))),R=Math.min(W/2-12,N*100+40,500),cx=W/2,cy=R+14,H=R+30,r0=R*.21;
+ const wts=[1,1,1.2,1.35,1.45].slice(0,N),tot=wts.reduce((a,b)=>a+b,0),rr=[r0];wts.forEach(w=>rr.push(rr.at(-1)+(R-r0)*w/tot));
+ const A=A5,rad=a=>a*Math.PI/180,pt=(r,a)=>[cx+r*Math.sin(rad(a)),cy-r*Math.cos(rad(a))];
+ const arc=(r1,r2,a1,a2)=>{const [x1,y1]=pt(r2,a1),[x2,y2]=pt(r2,a2),[x3,y3]=pt(r1,a2),[x4,y4]=pt(r1,a1);return `M${x1.toFixed(1)} ${y1.toFixed(1)}A${r2} ${r2} 0 0 1 ${x2.toFixed(1)} ${y2.toFixed(1)}L${x3.toFixed(1)} ${y3.toFixed(1)}A${r1} ${r1} 0 0 0 ${x4.toFixed(1)} ${y4.toFixed(1)}Z`};
+ const cut=(s,n)=>s.length>n?s.slice(0,Math.max(1,n-1))+'…':s;
+ let out='';
+ const sc=Math.max(.6,Math.min(1,R/380));
+ for(let k=1;k<=N;k++){const span=180/2**k,r1=rr[k-1],r2=rr[k],rm=(r1+r2)/2,fs=+([0,14,12.5,11.5,10.5,9.5][k]*sc).toFixed(1);
+  for(let j=0;j<2**k;j++){const p=A[k][j],child=A[k-1][j>>1],a1=-90+j*span,a2=a1+span,am=(a1+a2)/2,side=j<2**(k-1)?'M':'F';
+   const fill=p?`color-mix(in srgb,var(--${side}) ${40-k*5}%,var(--surface))`:'color-mix(in srgb,var(--line) 35%,var(--bg))';
+   const act=p?`data-act="focus" data-id="${esc(p.id)}"`:(S.canEdit&&child?`data-act="edit" data-id="${esc(child.id)}"`:'');
+   let txt='';
+   if(p){const [x,y]=pt(rm,am);
+    if(k<=2){const room=Math.floor(rm*rad(span)*.8/(fs*.56));let ls=[[cut(p.first||'',room),fs,600],[cut(p.last||'',room),fs,700],[years(p),fs-2,400]].filter(l=>l[0]);const fitN=Math.max(1,Math.floor((r2-r1)*.85/(fs*1.2)));if(ls.length>fitN)ls=fitN===1?[[cut(fullName(p),room),fs,600]]:ls.slice(0,fitN);const h0=-(ls.length-1)*fs*.6;
+     txt=`<g transform="translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${am.toFixed(1)})">${ls.map((l,i)=>`<text y="${(h0+i*fs*1.2+fs*.35).toFixed(1)}" text-anchor="middle" font-size="${l[1]}" font-weight="${l[2]}">${esc(l[0])}</text>`).join('')}</g>`}
+    else{const room=Math.floor((r2-r1)*.9/(fs*.56)),rot=am<0?am+90:am-90,thick=rm*rad(span);
+     const ls=thick>fs*2.6?[[cut(p.first||fullName(p),room),600],[cut(p.last||'',room),700]]:[[cut(k>=5?(p.first||fullName(p)):fullName(p),room),600]];
+     if(k===3&&thick>fs*4&&years(p))ls.push([years(p),400]);const h0=-(ls.length-1)*fs*.6;
+     txt=`<g transform="translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${rot.toFixed(1)})">${ls.filter(l=>l[0]).map((l,i)=>`<text y="${(h0+i*fs*1.2+fs*.35).toFixed(1)}" text-anchor="middle" font-size="${fs}" font-weight="${l[1]}">${esc(l[0])}</text>`).join('')}</g>`}}
+   else if(S.canEdit&&child){const [x,y]=pt(rm,am);txt=`<text x="${x.toFixed(1)}" y="${(y+6).toFixed(1)}" text-anchor="middle" font-size="18" style="fill:var(--acc)">+</text>`}
+   out+=`<g class="${act?'sec':''}" ${act}><path d="${arc(r1,r2,a1,a2)}" style="fill:${fill}" stroke="var(--surface)" stroke-width="2"/>${txt}</g>`}}
+ const src=photoSrc(f);let ctr=`<path d="M${cx-r0} ${cy}A${r0} ${r0} 0 0 1 ${cx+r0} ${cy}Z" style="fill:color-mix(in srgb,var(--gold) 28%,var(--surface))" stroke="var(--gold)" stroke-width="2"/>`;
+ const cfs=Math.round(15*sc),room=Math.floor(r0*1.7/(cfs*.56)),nm=fullName(f).length>room&&f.first?f.first:fullName(f);
+ if(src&&r0>=60){const pr=r0*.3;ctr+=`<clipPath id="fc"><circle cx="${cx}" cy="${cy-r0*.6}" r="${pr}"/></clipPath><image href="${esc(src)}" x="${cx-pr}" y="${cy-r0*.6-pr}" width="${pr*2}" height="${pr*2}" clip-path="url(#fc)" preserveAspectRatio="xMidYMid slice"/>`}
+ const ny=src&&r0>=60?cy-r0*.17:cy-r0*.42;
+ ctr+=`<text x="${cx}" y="${ny}" text-anchor="middle" font-size="${cfs}" font-weight="700">${esc(cut(nm,room))}</text><text x="${cx}" y="${ny+cfs*1.2}" text-anchor="middle" font-size="${Math.round(12.5*sc)}" style="fill:var(--mute)">${esc(years(f))}</text>`;
+ return `<svg class="fan" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="Éventail des ancêtres de ${esc(nm)}">${out}${ctr}</svg><div class="legend"><span><i style="background:color-mix(in srgb,var(--M) 35%,var(--surface))"></i>Côté paternel</span><span><i style="background:color-mix(in srgb,var(--F) 35%,var(--surface))"></i>Côté maternel</span></div>`}
+
+function drawStage(){const st=$('#stage'),f=P(S.focus);if(!st||!f)return;
+ if(S.view==='fan'){st.style.overflow='hidden';st.innerHTML=fanHTML(f,Math.max(300,st.clientWidth-24));return}
+ st.style.overflow='';const L=treeLayout(f);const fit=Math.min(1,Math.max(.45,(st.clientWidth-16)/L.TW));const z=S.zoom??fit;S.zf=z;
+ st.innerHTML=treeHTML(L,z);const zl=$('#zl');if(zl)zl.textContent=Math.round(z*100)+' %';
+ st.scrollLeft=Math.max(0,L.fx*z-st.clientWidth/2);st.scrollTop=Math.max(0,(L.fy+FH/2)*z-st.clientHeight/2)}
 
 /* ---------- formulaires ---------- */
 const fld=(n,l,v,ph,t)=>`<label>${l}<input name="${n}" value="${esc(v||'')}" placeholder="${ph||''}" autocomplete="off"${t?` type="${t}"`:''}></label>`;
@@ -195,7 +299,7 @@ function slot(k,s,o){const pool=o.pool.filter(p=>!(o.exclude||[]).includes(p.id)
  return `<div class="slot"><label>${esc(o.label)}<select name="${k}.sel" class="sel"><option value="">${o.none||'Non renseigné'}</option><option value="new"${s.sel==='new'?' selected':''}>+ Nouvelle personne</option>${pool.length?`<optgroup label="Déjà dans l'arbre">${pool.map(p=>`<option value="${esc(p.id)}"${s.sel===p.id?' selected':''}>${esc(fullName(p))}${years(p)?' ('+esc(years(p))+')':''}</option>`).join('')}</optgroup>`:''}</select></label>
  ${s.sel==='new'?`<div class="fg">${fld(k+'.first','Prénom(s)',s.first)}${fld(k+'.last','Nom',s.last)}${o.sex?sexSel(k+'.sex',s.sex):''}${fld(k+'.birth','Naissance',s.birth,DP)}${fld(k+'.death','Décès',s.death,DP)}</div>`:''}
  ${o.rm?`<button type="button" class="lnk" data-act="${o.rm}" data-i="${esc(o.i)}">Retirer</button>`:''}</div>`}
-function photoBlock(p){const src=M.photoURL||(M.rmPhoto?'':photoSrc(p));return `<div class="photo">${src?`<img class="av" style="--s:88px" src="${esc(src)}" alt="">`:`<span class="av ${esc(M.person.sex)}" style="--s:88px">${esc(initials(M.person))}</span>`}<label>Photo<input type="file" accept="image/*" id="photoIn"></label>${src?'<button type="button" class="lnk" data-act="rmphoto">Retirer la photo</button>':''}</div>`}
+function photoBlock(p){const src=M.photoURL||(M.rmPhoto?'':photoSrc(p));return `<div class="photo">${src?`<img class="av ${sx(M.person)}" style="--s:88px" src="${esc(src)}" alt="">`:`<span class="av ${sx(M.person)}" style="--s:88px">${esc(initials(M.person))}</span>`}<label>Photo<input type="file" accept="image/*" id="photoIn"></label>${src?'<button type="button" class="lnk" data-act="rmphoto">Retirer la photo</button>':''}</div>`}
 
 function setPath(o,path,v){const ks=path.split('.');let x=o;for(let i=0;i<ks.length-1;i++){const k=ks[i];if(x[k]==null)x[k]={};x=x[k]}x[ks.at(-1)]=v}
 function collect(){if(!M)return;document.querySelectorAll('#modal [name]').forEach(el=>{if(el.type==='radio'&&!el.checked)return;setPath(M,el.name,el.type==='checkbox'?el.checked:el.value)})}
@@ -205,15 +309,15 @@ const emptyPerson=()=>({first:'',last:'',sex:'',birth:'',birthPlace:'',death:'',
 
 /* ---------- assistant d'ajout ---------- */
 const STEPS=['Arbre','Personne','Parents','Enfants','Vérification'];
-function openWizard(newTree){M={type:'wiz',step:0,tree:newTree||!S.tree?'new':S.tree,treeName:'',person:emptyPerson(),par:[{sel:''},{sel:''}],ch:[],photoFile:null,photoURL:'',err:''};if(newTree)M.step=0;renderModal()}
+function openWizard(newTree){M={type:'wiz',step:0,tree:newTree||!S.tree?'new':S.tree,treeName:'',person:emptyPerson(),par:[{sel:''},{sel:''}],ch:[],photoFile:null,photoURL:'',err:''};renderModal()}
 function wizHTML(){const s=M.step,pool=M.tree==='new'?[]:treePeople(M.tree);const nm=fullName(M.person);let b='';
- if(s===0)b=`<h3 style="margin:0">Dans quel arbre ajouter cette personne ?</h3><div class="trees">${S.trees.map(t=>`<label class="rad"><input type="radio" name="tree" value="${esc(t.id)}"${M.tree===t.id?' checked':''}>${esc(t.name)}</label>`).join('')}<label class="rad"><input type="radio" name="tree" value="new"${M.tree==='new'?' checked':''}>Nouvel arbre</label></div>${M.tree==='new'?fld('treeName',"Nom du nouvel arbre",M.treeName,'ex. Famille Mégard'):''}`;
- if(s===1)b=`<h3 style="margin:0">Qui est cette personne ?</h3>${photoBlock(null)}${personFields('person',M.person)}`;
- if(s===2)b=`<h3 style="margin:0">Quels sont les parents de ${esc(nm)} ?</h3><p class="mute" style="margin:0">Choisissez une personne déjà dans l'arbre ou créez-la. Les dates sont facultatives.</p>${slot('par.0',M.par[0],{label:'Père',pool})}${slot('par.1',M.par[1],{label:'Mère',pool})}`;
- if(s===3)b=`<h3 style="margin:0">Quels sont les enfants de ${esc(nm)} ?</h3><p class="mute" style="margin:0">Vous pourrez ensuite préciser le conjoint et le couple dont ils sont issus depuis la fiche.</p>${M.ch.map((c,i)=>slot('ch.'+i,c,{label:'Enfant '+(i+1),pool,sex:1,rm:'rmch',i})).join('')}<button type="button" class="btn" data-act="addch" style="justify-self:start">+ Ajouter un enfant</button>`;
+ if(s===0)b=`<h3>Dans quel arbre ajouter cette personne ?</h3><div class="trees">${S.trees.map(t=>`<label class="rad"><input type="radio" name="tree" value="${esc(t.id)}"${M.tree===t.id?' checked':''}>${esc(t.name)}</label>`).join('')}<label class="rad"><input type="radio" name="tree" value="new"${M.tree==='new'?' checked':''}>Nouvel arbre</label></div>${M.tree==='new'?fld('treeName',"Nom du nouvel arbre",M.treeName,'ex. Famille Mégard'):''}`;
+ if(s===1)b=`<h3>Qui est cette personne ?</h3>${photoBlock(null)}${personFields('person',M.person)}`;
+ if(s===2)b=`<h3>Quels sont les parents de ${esc(nm)} ?</h3><p class="mute" style="margin:0">Choisissez une personne déjà dans l'arbre ou créez-la. Les dates sont facultatives.</p>${slot('par.0',M.par[0],{label:'Père',pool})}${slot('par.1',M.par[1],{label:'Mère',pool})}`;
+ if(s===3)b=`<h3>Quels sont les enfants de ${esc(nm)} ?</h3><p class="mute" style="margin:0">Vous pourrez ensuite préciser le conjoint et le couple dont ils sont issus depuis la fiche.</p>${M.ch.map((c,i)=>slot('ch.'+i,c,{label:'Enfant '+(i+1),pool,sex:1,rm:'rmch',i})).join('')}<button type="button" class="btn" data-act="addch" style="justify-self:start">+ Ajouter un enfant</button>`;
  if(s===4){const tn=M.tree==='new'?(M.treeName||'Mon arbre')+' (nouvel arbre)':S.trees.find(t=>t.id===M.tree)?.name;const sl=x=>!x.sel?null:x.sel==='new'?fullName(x)+' (nouvelle fiche)':fullName(P(x.sel));
   const pr=M.par.map(sl).filter(Boolean),cr=M.ch.map(sl).filter(Boolean);
-  b=`<h3 style="margin:0">Vérification</h3><ul class="recap"><li>Arbre : ${esc(tn)}</li><li>Personne : <b>${esc(nm)}</b>${years(M.person)?' ('+esc(years(M.person))+')':''}${M.photoFile?' · avec photo':''}</li><li>Parents : ${esc(pr.join(' et ')||'non renseignés')}</li><li>Enfants : ${esc(cr.join(', ')||'aucun')}</li></ul>`}
+  b=`<h3>Vérification</h3><ul class="recap"><li>Arbre : ${esc(tn)}</li><li>Personne : <b>${esc(nm)}</b>${years(M.person)?' ('+esc(years(M.person))+')':''}${M.photoFile?' · avec photo':''}</li><li>Parents : ${esc(pr.join(' et ')||'non renseignés')}</li><li>Enfants : ${esc(cr.join(', ')||'aucun')}</li></ul>`}
  return `<div class="phd"><h2>Ajouter une personne</h2><button type="button" class="btn" data-act="close">Fermer</button></div><ol class="steps">${STEPS.map((t,i)=>`<li class="${i===s?'on':i<s?'done':''}">${t}</li>`).join('')}</ol>${b}${M.err?`<p class="err">${esc(M.err)}</p>`:''}<div class="foot">${s>0?'<button type="button" class="btn" data-act="prev">Retour</button>':''}<span class="sp"></span>${s<4?'<button type="submit" class="btn pri">Continuer</button>':`<button type="submit" class="btn pri"${M.busy?' disabled':''}>${M.busy?'Enregistrement…':'Enregistrer'}</button>`}</div>`}
 function wizNext(){collect();M.err='';
  if(M.step===1&&!M.person.first.trim()&&!M.person.last.trim()){M.err='Indiquez au moins un prénom ou un nom.';return renderModal()}
@@ -223,8 +327,8 @@ async function resolve(s,tree,parents,sex){if(!s||!s.sel)return null;if(s.sel!==
 async function ensureUnion(tree,a,b){if(!a||!b||a===b)return;if(S.unions.some(u=>(u.a===a&&u.b===b)||(u.a===b&&u.b===a)))return;await put('unions',uid('u'),{tree,a,b,married:'',place:'',divorced:''})}
 async function preparePhoto(file){if(!file)return null;
  const img=await new Promise((ok,ko)=>{const i=new Image(),u=URL.createObjectURL(file);i.onload=()=>{URL.revokeObjectURL(u);ok(i)};i.onerror=()=>{URL.revokeObjectURL(u);ko()};i.src=u});
- const mk=max=>{const r=Math.min(1,max/Math.max(img.width,img.height)),c=document.createElement('canvas');c.width=Math.round(img.width*r);c.height=Math.round(img.height*r);c.getContext('2d').drawImage(img,0,0,c.width,c.height);return c};
- return {photoId:'',photoData:mk(400).toDataURL('image/jpeg',.8)}}
+ const r=Math.min(1,400/Math.max(img.width,img.height)),c=document.createElement('canvas');c.width=Math.round(img.width*r);c.height=Math.round(img.height*r);c.getContext('2d').drawImage(img,0,0,c.width,c.height);
+ return {photoId:'',photoData:c.toDataURL('image/jpeg',.8)}}
 async function saveWizard(){M.busy=true;renderModal();
  try{let tree=M.tree;if(tree==='new'){tree=uid('t');await put('trees',tree,{name:M.treeName.trim()||'Mon arbre',created:Date.now()})}
   const pids=[];for(let i=0;i<2;i++){const id=await resolve(M.par[i],tree,[],i?'F':'M');if(id)pids.push(id)}
@@ -242,7 +346,7 @@ function openFiche(id){const f=P(id);if(!f)return;const kids=childrenOf(f);
   ch:[],photoFile:null,photoURL:'',rmPhoto:false,confirmDel:false,err:''};renderModal()}
 function ficheHTML(){const f=P(M.id);if(!f)return '<p>Cette personne a été supprimée.</p><button type="button" class="btn" data-act="close">Fermer</button>';
  const pool=treePeople(f.tree),kids=childrenOf(f),ex=[f.id];
- const un=M.un.map((u,i)=>`<div class="slot" style="background:var(--bg)${u.rm?';opacity:.55':''}">${u.rm?`<p style="margin:0">Union avec ${esc(fullName(P(u.old)))} : sera supprimée.</p><button type="button" class="lnk" data-act="rmun" data-i="${i}">Annuler</button>`:`
+ const un=M.un.map((u,i)=>`<div class="slot" style="background:var(--surface)${u.rm?';opacity:.55':''}">${u.rm?`<p style="margin:0">Union avec ${esc(fullName(P(u.old)))} : sera supprimée.</p><button type="button" class="lnk" data-act="rmun" data-i="${i}">Annuler</button>`:`
   ${slot('un.'+i,u,{label:'Conjoint',pool,exclude:ex,sex:1,none:'Choisir…'})}
   <div class="fg">${fld(`un.${i}.married`,'Date du mariage',u.married,DP+' (vide si non marié)')}${fld(`un.${i}.place`,'Lieu du mariage',u.place)}${fld(`un.${i}.divorced`,'Date du divorce',u.divorced,'vide si pas de divorce')}</div>
   ${kids.length?`<div><p class="mute" style="margin:0 0 6px">Enfants de ce couple</p><div class="chks">${kids.map(c=>`<label class="chk"><input type="checkbox" name="un.${i}.kid.${esc(c.id)}"${u.kid?.[c.id]?' checked':''}>${esc(fullName(c))}</label>`).join('')}</div></div>`:''}
@@ -250,9 +354,9 @@ function ficheHTML(){const f=P(M.id);if(!f)return '<p>Cette personne a été sup
   <div style="display:flex;gap:16px;flex-wrap:wrap"><button type="button" class="lnk" data-act="addnk" data-i="${i}">+ Enfant de ce couple</button><button type="button" class="lnk" data-act="rmun" data-i="${i}" style="color:var(--err)">Supprimer cette union</button></div>`}</div>`).join('');
  return `<div class="phd"><h2>Fiche de ${esc(fullName(f))}</h2><button type="button" class="btn" data-act="close">Fermer</button></div>
  ${photoBlock(f)}${personFields('person',M.person)}
- <div class="sec"><h3>Parents</h3>${slot('par.0',M.par[0],{label:'Père',pool,exclude:ex})}${slot('par.1',M.par[1],{label:'Mère',pool,exclude:ex})}</div>
- <div class="sec"><h3>Mariages et unions</h3>${un||'<p class="mute" style="margin:0">Aucune union enregistrée.</p>'}<button type="button" class="btn" data-act="addun" style="justify-self:start">+ Ajouter une union</button></div>
- <div class="sec"><h3>Autres enfants</h3><p class="mute" style="margin:0">Enfants dont l'autre parent est inconnu.${kids.length?' Enfants actuels : '+esc(kids.map(fullName).join(', '))+'.':''}</p>${M.ch.map((c,i)=>slot('ch.'+i,c,{label:'Enfant',pool,exclude:ex,sex:1,rm:'rmch',i})).join('')}<button type="button" class="btn" data-act="addch" style="justify-self:start">+ Ajouter un enfant</button></div>
+ <div class="sec2"><h3>Parents</h3>${slot('par.0',M.par[0],{label:'Père',pool,exclude:ex})}${slot('par.1',M.par[1],{label:'Mère',pool,exclude:ex})}</div>
+ <div class="sec2"><h3>Mariages et unions</h3>${un||'<p class="mute" style="margin:0">Aucune union enregistrée.</p>'}<button type="button" class="btn" data-act="addun" style="justify-self:start">+ Ajouter une union</button></div>
+ <div class="sec2"><h3>Autres enfants</h3><p class="mute" style="margin:0">Enfants dont l'autre parent est inconnu.${kids.length?' Enfants actuels : '+esc(kids.map(fullName).join(', '))+'.':''}</p>${M.ch.map((c,i)=>slot('ch.'+i,c,{label:'Enfant',pool,exclude:ex,sex:1,rm:'rmch',i})).join('')}<button type="button" class="btn" data-act="addch" style="justify-self:start">+ Ajouter un enfant</button></div>
  ${M.err?`<p class="err">${esc(M.err)}</p>`:''}
  <div class="foot"><button type="button" class="btn dan" data-act="delp">${M.confirmDel?'Confirmer la suppression':'Supprimer la personne'}</button><span class="sp"></span><button type="button" class="btn" data-act="close">Annuler</button><button type="submit" class="btn pri"${M.busy?' disabled':''}>${M.busy?'Enregistrement…':'Enregistrer'}</button></div>`}
 async function saveFiche(){collect();const f=P(M.id);if(!f)return closeModal();const tree=f.tree;
@@ -288,8 +392,13 @@ async function doPwd(){collect();if((M.p1||'').length<8){M.err='Au moins 8 carac
  M.busy=true;renderModal();try{await auth.currentUser.updatePassword(M.p1);closeModal();toast('Mot de passe changé. Communiquez-le à la famille.')}catch(e){M.busy=false;M.err=e.code==='auth/requires-recent-login'?'Par sécurité, quittez le mode famille puis reconnectez-vous avant de changer le mot de passe.':'Changement impossible ('+e.code+').';renderModal()}}
 
 /* ---------- événements ---------- */
-document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(!b){if(e.target.dataset?.ov)closeModal();return}const a=b.dataset.act,i=b.dataset.i;
- if(a==='focus'){S.focus=b.dataset.id;prefs(true);render();$('#main')?.scrollIntoView({behavior:'smooth',block:'start'})}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');
+ if(!e.target.closest('.menu'))document.querySelectorAll('.menu[open]').forEach(d=>d.open=false);
+ if(!b){if(e.target.dataset?.ov)closeModal();return}const a=b.dataset.act,i=b.dataset.i;
+ if(a==='focus'){S.focus=b.dataset.id;prefs(true);render();if(innerWidth<1000)$('#stage')?.scrollIntoView({behavior:'smooth',block:'start'})}
+ else if(a==='view'){S.view=b.dataset.v;prefs(true);render()}
+ else if(a==='zin'||a==='zout'){S.zoom=Math.min(1.5,Math.max(.35,Math.round(((S.zoom??S.zf)+(a==='zin'?.1:-.1))*10)/10));drawStage()}
+ else if(a==='zfit'){S.zoom=null;drawStage()}
  else if(a==='login'){M={type:'login',err:''};renderModal();$('#pw')?.focus()}
  else if(a==='logout')auth.signOut();
  else if(a==='pwd'){M={type:'pwd',err:''};renderModal()}
@@ -298,7 +407,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(
  else if(a==='newtree')openWizard(true);
  else if(a==='edit'&&b.dataset.id)openFiche(b.dataset.id);
  else if(a==='close')closeModal();
- else{collect();
+ else if(M){collect();
   if(a==='prev'){M.step--;M.err=''}
   else if(a==='addch')M.ch.push({sel:'new',first:'',last:M.person.last||'',sex:'',birth:'',death:''});
   else if(a==='rmch')M.ch.splice(+i,1);
@@ -311,7 +420,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(
   renderModal()}});
 document.addEventListener('submit',e=>{e.preventDefault();if(!M||M.busy)return;if(M.type==='wiz')wizNext();else if(M.type==='login')doLogin();else if(M.type==='pwd')doPwd();else saveFiche()});
 document.addEventListener('change',e=>{const t=e.target;
- if(t.id==='treeSel'){S.tree=t.value;S.focus=null;S.q='';render();prefs(true);return}
+ if(t.id==='treeSel'){S.tree=t.value;S.focus=null;S.q='';S.zoom=null;render();prefs(true);return}
  if(!M)return;
  if(t.id==='photoIn'&&t.files[0]){collect();if(M.photoURL)URL.revokeObjectURL(M.photoURL);M.photoFile=t.files[0];M.photoURL=URL.createObjectURL(t.files[0]);M.rmPhoto=false;renderModal();return}
  if(t.classList.contains('sel')||t.name==='tree'){collect();
@@ -319,6 +428,7 @@ document.addEventListener('change',e=>{const t=e.target;
   renderModal()}});
 document.addEventListener('input',e=>{if(e.target.id==='q'){S.q=e.target.value;renderList()}});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&M&&!M.busy)closeModal()});
+let rz,lw=innerWidth;addEventListener('resize',()=>{if(innerWidth===lw)return;lw=innerWidth;clearTimeout(rz);rz=setTimeout(drawStage,150)});
 
 /* ---------- démarrage ---------- */
 async function boot(){prefs(false);render();
