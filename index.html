@@ -157,6 +157,7 @@ const S={trees:[],people:[],unions:[],tree:null,focus:null,q:'',ready:false,canE
 let db=null,auth=null,M=null;
 const UK='genealogie-ui';
 const FAMILY_EMAIL='famille@genealogie-lh7m3.app',ADMIN_EMAIL='admin@genealogie-lh7m3.app';
+const canCam=()=>matchMedia('(pointer:coarse)').matches;
 const canPickContact=()=>'contacts' in navigator&&typeof navigator.contacts?.select==='function';
 async function pickContactPhoto(){const r=await navigator.contacts.select(['name','icon'],{multiple:false});if(!r||!r.length)return undefined;return r[0].icon?.[0]||null}
 const pickBtn=(act,id)=>`<button type="button" class="btn" data-act="${act}"${id?` data-id="${esc(id)}"`:''}>Chercher dans mes contacts</button>`;
@@ -312,7 +313,7 @@ function slot(k,s,o){const pool=o.pool.filter(p=>!(o.exclude||[]).includes(p.id)
  return `<div class="slot"><label>${esc(o.label)}<select name="${k}.sel" class="sel"><option value="">${o.none||'Non renseigné'}</option><option value="new"${s.sel==='new'?' selected':''}>+ Nouvelle personne</option>${pool.length?`<optgroup label="Déjà dans l'arbre">${pool.map(p=>`<option value="${esc(p.id)}"${s.sel===p.id?' selected':''}>${esc(fullName(p))}${years(p)?' ('+esc(years(p))+')':''}</option>`).join('')}</optgroup>`:''}</select></label>
  ${s.sel==='new'?`<div class="fg">${fld(k+'.first','Prénom(s)',s.first)}${fld(k+'.last','Nom',s.last)}${o.sex?sexSel(k+'.sex',s.sex):''}${fld(k+'.birth','Naissance',s.birth,DP)}${fld(k+'.death','Décès',s.death,DP)}</div>`:''}
  ${o.rm?`<button type="button" class="lnk" data-act="${o.rm}" data-i="${esc(o.i)}">Retirer</button>`:''}</div>`}
-function photoBlock(p){const src=M.photoURL||(M.rmPhoto?'':photoSrc(p));return `<div class="photo">${src?`<img class="av ${sx(M.person)}" style="--s:88px" src="${esc(src)}" alt="">`:`<span class="av ${sx(M.person)}" style="--s:88px">${esc(initials(M.person))}</span>`}<label>Photo<input type="file" accept="image/*" id="photoIn"></label>${canPickContact()&&(S.isAdmin||!src)?pickBtn('pickc'):''}${src?'<button type="button" class="lnk" data-act="rmphoto">Retirer la photo</button>':''}</div>`}
+function photoBlock(p){const src=M.photoURL||(M.rmPhoto?'':photoSrc(p));return `<div class="photo">${src?`<img class="av ${sx(M.person)}" style="--s:88px" src="${esc(src)}" alt="">`:`<span class="av ${sx(M.person)}" style="--s:88px">${esc(initials(M.person))}</span>`}<label>Photo<input type="file" accept="image/*" id="photoIn"></label>${canCam()?'<label class="btn">Prendre une photo<input type="file" accept="image/*" capture="environment" id="photoCam" hidden></label>':''}${canPickContact()&&(S.isAdmin||!src)?pickBtn('pickc'):''}${src?'<button type="button" class="lnk" data-act="rmphoto">Retirer la photo</button>':''}</div>`}
 
 function setPath(o,path,v){const ks=path.split('.');let x=o;for(let i=0;i<ks.length-1;i++){const k=ks[i];if(x[k]==null)x[k]={};x=x[k]}x[ks.at(-1)]=v}
 function collect(){if(!M)return;document.querySelectorAll('#modal [name]').forEach(el=>{if(el.type==='radio'&&!el.checked)return;setPath(M,el.name,el.type==='checkbox'?el.checked:el.value)})}
@@ -445,7 +446,7 @@ document.addEventListener('submit',e=>{e.preventDefault();if(!M||M.busy)return;i
 document.addEventListener('change',e=>{const t=e.target;
  if(t.id==='treeSel'){S.tree=t.value;S.focus=null;S.q='';S.zoom=null;render();prefs(true);return}
  if(!M)return;
- if(t.id==='photoIn'&&t.files[0]){collect();setPhoto(t.files[0]);return}
+ if((t.id==='photoIn'||t.id==='photoCam')&&t.files[0]){collect();setPhoto(t.files[0]);return}
  if(t.classList.contains('sel')||t.name==='tree'){collect();
   if(t.value==='new'&&t.name.startsWith('par.0')&&!M.par[0].last)M.par[0].last=M.person.last||'';
   renderModal()}});
