@@ -228,7 +228,7 @@ function detailHTML(f){
  ${uli?`<div class="grp"><p>Unions</p><ul class="ulist">${uli}</ul></div>`:''}
  ${kids.length?`<div class="grp"><p>Enfants</p><div class="chips">${kids.map(chip).join('')}</div></div>`:''}
  ${sib.length?`<div class="grp"><p>Frères et sœurs</p><div class="chips">${sib.map(chip).join('')}</div></div>`:''}
- ${S.canEdit?`<div style="display:flex;flex-wrap:wrap;gap:8px"><button class="btn pri" data-act="edit" data-id="${esc(f.id)}">Modifier la fiche</button>${canPickContact()&&(S.isAdmin||!photoSrc(f))?pickBtn('pickd',f.id):''}</div>`:''}`}
+ ${S.canEdit?`<div style="display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end">${canPickContact()&&(S.isAdmin||!photoSrc(f))?pickBtn('pickd',f.id):''}<button class="btn pri" data-act="edit" data-id="${esc(f.id)}">Modifier la fiche</button></div>`:''}`}
 
 /* ---------- vue arbre ---------- */
 const CW=176,CH=64,GX=16,GY=64,FW=232,FH=84,GU=76,PAD=36;
