@@ -405,6 +405,12 @@ async function doLogin(){collect();M.busy=true;M.err='';renderModal();
 async function doPwd(){collect();if((M.p1||'').length<8){M.err='Au moins 8 caractères.';return renderModal()}if(M.p1!==M.p2){M.err='Les deux mots de passe sont différents.';return renderModal()}
  M.busy=true;renderModal();try{await auth.currentUser.updatePassword(M.p1);closeModal();toast('Mot de passe changé. Communiquez-le à la famille.')}catch(e){M.busy=false;M.err=e.code==='auth/requires-recent-login'?'Par sécurité, quittez le mode famille puis reconnectez-vous avant de changer le mot de passe.':'Changement impossible ('+e.code+').';renderModal()}}
 
+/* photo choisie : aperçu immédiat, et enregistrement immédiat sur une fiche existante */
+async function setPhoto(blob){if(!M)return;if(M.photoURL)URL.revokeObjectURL(M.photoURL);M.photoFile=blob;M.photoURL=URL.createObjectURL(blob);M.rmPhoto=false;renderModal();
+ if(M.type!=='fiche')return;const id=M.id;
+ try{const ph=await preparePhoto(blob);const p=P(id);if(!p)return;await put('people',id,{...p,...ph});if(M&&M.id===id&&M.photoFile===blob)M.photoFile=null;toast('Photo enregistrée.')}
+ catch(e){toast("La photo n'a pas pu être enregistrée (format non pris en charge ?).")}}
+
 /* ---------- événements ---------- */
 document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');
  if(!e.target.closest('.menu'))document.querySelectorAll('.menu[open]').forEach(d=>d.open=false);
@@ -413,7 +419,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');
  else if(a==='view'){S.view=b.dataset.v;prefs(true);render()}
  else if(a==='zin'||a==='zout'){S.zoom=Math.min(1.5,Math.max(.35,Math.round(((S.zoom??S.zf)+(a==='zin'?.1:-.1))*10)/10));drawStage()}
  else if(a==='zfit'){S.zoom=null;drawStage()}
- else if(a==='pickc'&&M){collect();pickContactPhoto().then(blob=>{if(blob===undefined||!M)return;if(!blob)return toast("Ce contact n'a pas de photo.");if(M.photoURL)URL.revokeObjectURL(M.photoURL);M.photoFile=blob;M.photoURL=URL.createObjectURL(blob);M.rmPhoto=false;renderModal()}).catch(()=>toast("Impossible d'accéder aux contacts sur cet appareil."))}
+ else if(a==='pickc'&&M){collect();pickContactPhoto().then(blob=>{if(blob===undefined||!M)return;if(!blob)return toast("Ce contact n'a pas de photo.");setPhoto(blob)}).catch(()=>toast("Impossible d'accéder aux contacts sur cet appareil."))}
  else if(a==='pickd'&&S.canEdit){const id=b.dataset.id;pickContactPhoto().then(async blob=>{if(blob===undefined)return;if(!blob)return toast("Ce contact n'a pas de photo.");const p=P(id);if(!p)return;try{const ph=await preparePhoto(blob);await put('people',id,{...p,...ph});toast('Photo ajoutée.')}catch(e){toast("La photo n'a pas pu être enregistrée.")}}).catch(()=>toast("Impossible d'accéder aux contacts sur cet appareil."))}
  else if(a==='showpw'){const inp=b.parentElement.querySelector('input'),show=inp.type==='password';inp.type=show?'text':'password';b.textContent=show?'Masquer':'Afficher';b.setAttribute('aria-label',show?'Masquer le mot de passe':'Afficher le mot de passe');inp.focus()}
  else if(a==='login'){M={type:'login',err:''};renderModal();$('#pw')?.focus()}
@@ -439,7 +445,7 @@ document.addEventListener('submit',e=>{e.preventDefault();if(!M||M.busy)return;i
 document.addEventListener('change',e=>{const t=e.target;
  if(t.id==='treeSel'){S.tree=t.value;S.focus=null;S.q='';S.zoom=null;render();prefs(true);return}
  if(!M)return;
- if(t.id==='photoIn'&&t.files[0]){collect();if(M.photoURL)URL.revokeObjectURL(M.photoURL);M.photoFile=t.files[0];M.photoURL=URL.createObjectURL(t.files[0]);M.rmPhoto=false;renderModal();return}
+ if(t.id==='photoIn'&&t.files[0]){collect();setPhoto(t.files[0]);return}
  if(t.classList.contains('sel')||t.name==='tree'){collect();
   if(t.value==='new'&&t.name.startsWith('par.0')&&!M.par[0].last)M.par[0].last=M.person.last||'';
   renderModal()}});
