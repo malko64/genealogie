@@ -41,7 +41,8 @@ h3{font:700 15px/1.3 'Plus Jakarta Sans',Inter,sans-serif;margin:0}
 .menu{position:relative}
 .menu summary{list-style:none}
 .menu summary::-webkit-details-marker{display:none}
-.menu .pop{position:absolute;right:0;top:calc(100% + 6px);background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:14px;padding:6px;display:grid;min-width:220px;box-shadow:0 10px 30px -12px rgb(0 0 0/.35)}
+.acts{display:flex;gap:8px;align-items:center;flex-wrap:nowrap}
+.menu .pop{position:absolute;right:0;top:calc(100% + 6px);max-width:calc(100vw - 32px);z-index:7;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:14px;padding:6px;display:grid;min-width:220px;box-shadow:0 10px 30px -12px rgb(0 0 0/.35)}
 .menu .pop button{background:none;border:0;text-align:left;padding:10px 12px;border-radius:10px;font:500 15px Inter,sans-serif;color:var(--ink);cursor:pointer}
 .menu .pop button:hover{background:var(--bg)}
 .app{display:grid;gap:20px;padding-block:20px 48px;grid-template-columns:minmax(0,1fr);grid-template-areas:"stage" "side"}
@@ -133,7 +134,8 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--gold);outline-of
 .err{color:var(--err);font-size:14px;margin:0}
 .recap{margin:0;padding-left:20px;display:grid;gap:4px}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(16px + env(safe-area-inset-bottom,0px));background:var(--ink);color:var(--surface);padding:10px 18px;border-radius:12px;font-size:14px;z-index:20;max-width:90vw}
-@media(max-width:600px){.logo{font-size:20px}.hd select{max-width:100%;flex:1 1 140px}}
+@media(max-width:600px){.logo{font-size:20px}.hd select{max-width:100%;flex:1 1 140px}.acts{flex:1 1 100%}.acts>.btn{flex:1 1 auto;padding:0 12px}.acts .menu{flex:none}.acts .menu summary{padding:0 12px}}
+@media(max-width:380px){.long{display:none}}
 @media(prefers-reduced-motion:reduce){.node{transition:none}}
 </style>
 </head>
@@ -198,7 +200,7 @@ const chip=p=>`<button class="chip" data-act="focus" data-id="${esc(p.id)}">${av
 function render(){
  if(S.ready){if(!S.trees.find(t=>t.id===S.tree))S.tree=S.trees[0]?.id||null;const f=P(S.focus);if(!f||f.tree!==S.tree)S.focus=treePeople(S.tree)[0]?.id||null}
  const tr=[...S.trees].sort((a,b)=>(a.created||0)-(b.created||0)),ed=S.canEdit;
- $('#hd').innerHTML=`<p class="logo">${LOGO}<span><b>BIG</b> Généalogie</span></p>${tr.length?`<select id="treeSel" aria-label="Arbre affiché">${tr.map(t=>`<option value="${esc(t.id)}"${t.id===S.tree?' selected':''}>${esc(t.name)}</option>`).join('')}</select>`:''}${ed?`${tr.length?'<button class="btn pri" data-act="add">+ Ajouter une personne</button>':''}<details class="menu"><summary class="btn ghostb">${S.isAdmin?'Administrateur':'Mode famille'} ▾</summary><div class="pop"><button data-act="newtree">Créer un nouvel arbre</button><button data-act="pwd">${S.isAdmin?'Changer mon mot de passe':'Changer le mot de passe'}</button><button data-act="logout">Quitter le mode famille</button></div></details>`:'<button class="btn ghostb" data-act="login">Modifier (famille)</button>'}`;
+ $('#hd').innerHTML=`<p class="logo">${LOGO}<span><b>BIG</b> Généalogie</span></p>${tr.length?`<select id="treeSel" aria-label="Arbre affiché">${tr.map(t=>`<option value="${esc(t.id)}"${t.id===S.tree?' selected':''}>${esc(t.name)}</option>`).join('')}</select>`:''}${ed?`<div class="acts">${tr.length?'<button class="btn pri" data-act="add">+ Ajouter<span class="long">une personne</span></button>':''}<details class="menu"><summary class="btn ghostb">${S.isAdmin?'Administrateur':'Mode famille'} ▾</summary><div class="pop"><button data-act="newtree">Créer un nouvel arbre</button><button data-act="pwd">${S.isAdmin?'Changer mon mot de passe':'Changer le mot de passe'}</button><button data-act="logout">Quitter le mode famille</button></div></details></div>`:'<button class="btn ghostb" data-act="login">Modifier (famille)</button>'}`;
  const m=$('#main');
  if(!S.ready){m.innerHTML='<p class="mute">Chargement des arbres…</p>';return}
  if(!S.tree){m.innerHTML=ed?`<div class="empty"><h2>Votre arbre commence ici</h2><p class="mute">Donnez un nom à l'arbre, puis ajoutez une première personne avec ses parents et ses enfants.</p><button class="btn pri" data-act="newtree">Créer mon premier arbre</button></div>`:`<div class="empty"><h2>L'arbre n'est pas encore rempli</h2><p class="mute">Les membres de la famille peuvent l'alimenter avec le mot de passe familial.</p><button class="btn pri" data-act="login">Se connecter</button></div>`;return}
