@@ -3,7 +3,7 @@ service cloud.firestore {
   match /databases/{database}/documents {
     function famille() {
       return request.auth != null
-        && request.auth.token.email == 'famille@genealogie-lh7m3.app';
+        && request.auth.token.email in ['famille@genealogie-lh7m3.app', 'admin@genealogie-lh7m3.app'];
     }
     match /{coll}/{id} {
       allow read: if coll in ['trees', 'people', 'unions'];
