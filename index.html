@@ -81,6 +81,8 @@ div.node.ghost{cursor:default}
 .fan .sec{cursor:pointer}
 .fan .sec:hover path{stroke:var(--acc);stroke-width:2.5}
 .fan text{fill:var(--ink);pointer-events:none}
+.dinfo{margin:0;font-size:14px}
+.node.sp{background:color-mix(in srgb,var(--surface) 70%,var(--bg));border-style:dashed}
 .legend{display:flex;gap:18px;justify-content:center;font-size:13px;color:var(--mute);padding:0 0 14px}
 .legend i{display:inline-block;width:12px;height:12px;border-radius:4px;margin-right:6px;vertical-align:-1px}
 .det{display:grid;gap:16px}
@@ -157,7 +159,7 @@ const $=s=>document.querySelector(s);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const uid=p=>p+Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 const DP='jj/mm/aaaa ou aaaa';
-const S={trees:[],people:[],unions:[],tree:null,focus:null,q:'',ready:false,canEdit:false,view:'tree',zoom:null,zf:1};
+const S={trees:[],people:[],unions:[],tree:null,focus:null,q:'',ready:false,canEdit:false,view:'tree',dir:'asc',zoom:null,zf:1};
 let db=null,auth=null,M=null;
 const UK='genealogie-ui';
 const FAMILY_EMAIL='famille@genealogie-lh7m3.app',ADMIN_EMAIL='admin@genealogie-lh7m3.app';
@@ -203,7 +205,7 @@ async function importBackup(){const o=M.data;M.busy=true;M.err='';renderModal();
   b.set(db.collection('history').doc(),{at:Date.now(),by:auth.currentUser?.email||'',coll:'*',doc:'',op:'import',file:M.name,count:items.length});ops++;await flush();
   closeModal();toast(`Import terminé : ${items.length} éléments.`)}
  catch(e){M.busy=false;M.err='Import interrompu ('+(e?.code||'erreur')+'). Les éléments déjà importés sont enregistrés ; vous pouvez relancer l\'import sans risque.';renderModal()}}
-function prefs(save){try{if(save)localStorage.setItem(UK,JSON.stringify({tree:S.tree,focus:S.focus,view:S.view}));else{const p=JSON.parse(localStorage.getItem(UK)||'{}');S.tree=p.tree||null;S.focus=p.focus||null;S.view=p.view==='fan'?'fan':'tree'}}catch(e){}}
+function prefs(save){try{if(save)localStorage.setItem(UK,JSON.stringify({tree:S.tree,focus:S.focus,view:S.view,dir:S.dir}));else{const p=JSON.parse(localStorage.getItem(UK)||'{}');S.tree=p.tree||null;S.focus=p.focus||null;S.view=p.view==='fan'?'fan':'tree';S.dir=p.dir==='desc'?'desc':'asc'}}catch(e){}}
 let tt;function toast(m){const t=$('#toast');t.textContent=m;t.hidden=false;clearTimeout(tt);tt=setTimeout(()=>t.hidden=true,5000)}
 
 /* ---------- données ---------- */
@@ -248,7 +250,7 @@ function render(){
  const f=P(S.focus);
  if(!f){m.innerHTML=`<div class="empty"><h2>Cet arbre est vide</h2>${ed?'<button class="btn pri" data-act="add">Ajouter la première personne</button>':''}</div>`;return}
  const n=treePeople(S.tree).length;
- m.innerHTML=`<section class="main-col"><div class="tools"><div class="seg" role="tablist"><button data-act="view" data-v="tree" class="${S.view==='tree'?'on':''}">Arbre</button><button data-act="view" data-v="fan" class="${S.view==='fan'?'on':''}">Éventail</button></div>${S.view==='tree'?`<div class="zoom"><button data-act="zout" aria-label="Dézoomer">−</button><span class="zl" id="zl"></span><button data-act="zin" aria-label="Zoomer">+</button><button data-act="zfit" class="btn" style="width:auto;font-size:13px;min-height:38px">Ajuster</button></div>`:`<span class="mute">${n} personne${n>1?'s':''} dans l'arbre</span>`}</div><div class="board" id="stage"></div></section>
+ m.innerHTML=`<section class="main-col"><div class="tools"><div class="seg" role="tablist"><button data-act="view" data-v="tree" class="${S.view==='tree'?'on':''}">Arbre</button><button data-act="view" data-v="fan" class="${S.view==='fan'?'on':''}">Éventail</button></div><div class="seg" role="tablist"><button data-act="dir" data-v="asc" class="${S.dir==='asc'?'on':''}">Ancêtres</button><button data-act="dir" data-v="desc" class="${S.dir==='desc'?'on':''}">Descendants</button></div>${S.view==='tree'||S.dir==='desc'?`<div class="zoom"><button data-act="zout" aria-label="Dézoomer">−</button><span class="zl" id="zl"></span><button data-act="zin" aria-label="Zoomer">+</button><button data-act="zfit" class="btn" style="width:auto;font-size:13px;min-height:38px">Ajuster</button></div>`:`<span class="mute">${n} personne${n>1?'s':''} dans l'arbre</span>`}</div>${S.dir==='desc'?`<p class="mute dinfo">${esc(descInfo(f))}</p>`:''}<div class="board" id="stage"></div></section>
  <aside class="side"><div class="cardx det">${detailHTML(f)}</div><div class="cardx"><h3>Toutes les personnes · ${n}</h3><input id="q" type="search" placeholder="Rechercher un nom" value="${esc(S.q)}" aria-label="Rechercher"><div class="plist" id="plist"></div></div></aside>`;
  renderList();drawStage();
 }
@@ -305,17 +307,24 @@ function treeLayout(f){
 function nodeHTML(n){const st=`left:${n.x-n.w/2}px;top:${n.y}px;width:${n.w}px;height:${n.h}px`;const p=n.p;
  if(!p){const lab=n.role==='conjoint'?'Conjoint inconnu':n.role==='mère'?'Mère inconnue':'Père inconnu';
   return S.canEdit&&n.role!=='conjoint'?`<button class="node ghost" style="${st}" data-act="edit" data-id="${esc(n.of)}"><span class="plus">+</span><span class="nm">Ajouter ${n.role==='mère'?'la mère':'le père'}</span></button>`:`<div class="node ghost" style="${st}"><span class="nm">${lab}</span></div>`}
- return `<button class="node${n.focus?' focus':''}" style="${st}" data-act="focus" data-id="${esc(p.id)}">${av(p,n.focus?58:42)}<span class="tx"><span class="nm">${esc(fullName(p))}</span><span class="yr">${esc(years(p))||'&nbsp;'}</span></span>${n.badge?`<span class="badge">${n.badge} enfant${n.badge>1?'s':''}</span>`:''}</button>`}
+ return `<button class="node${n.focus?' focus':''}${n.sp?' sp':''}" style="${st}" data-act="focus" data-id="${esc(p.id)}">${av(p,n.focus?58:42)}<span class="tx"><span class="nm">${esc(fullName(p))}</span><span class="yr">${esc(years(p))||'&nbsp;'}</span></span>${n.badge?`<span class="badge">${n.badge} enfant${n.badge>1?'s':''}</span>`:''}</button>`}
 function treeHTML(L,z){return `<div class="canvas" style="width:${L.TW}px;height:${L.TH}px;zoom:${z}"><svg width="${L.TW}" height="${L.TH}" aria-hidden="true">${L.lines.map(l=>`<line x1="${l.x1}" y1="${l.y1}" x2="${l.x2}" y2="${l.y2}" stroke="var(--wire)" stroke-width="2" stroke-linecap="round"${l.d?' stroke-dasharray="6 6"':''}/>`).join('')}${L.labels.map(l=>`<text x="${l.x}" y="${l.y}" text-anchor="middle" font-size="12" font-weight="600" fill="var(--mute)" style="paint-order:stroke;stroke:var(--bg);stroke-width:5px">${esc(l.t)}</text>`).join('')}</svg>${L.nodes.map(nodeHTML).join('')}</div>`}
 
 /* ---------- vue éventail ---------- */
+const cut=(s,n)=>s.length>n?s.slice(0,Math.max(1,n-1))+'…':s;
+function fanCenter(f,cx,cy,r0,sc){
+ const src=photoSrc(f);let ctr=`<path d="M${cx-r0} ${cy}A${r0} ${r0} 0 0 1 ${cx+r0} ${cy}Z" style="fill:color-mix(in srgb,var(--gold) 28%,var(--surface))" stroke="var(--gold)" stroke-width="2"/>`;
+ const cfs=Math.round(15*sc),room=Math.floor(r0*1.7/(cfs*.56)),nm=fullName(f).length>room&&f.first?f.first:fullName(f);
+ if(src&&r0>=60){const pr=r0*.3;ctr+=`<clipPath id="fc"><circle cx="${cx}" cy="${cy-r0*.6}" r="${pr}"/></clipPath><image href="${esc(src)}" x="${cx-pr}" y="${cy-r0*.6-pr}" width="${pr*2}" height="${pr*2}" clip-path="url(#fc)" preserveAspectRatio="xMidYMid slice"/>`}
+ const ny=src&&r0>=60?cy-r0*.17:cy-r0*.42;
+ ctr+=`<text x="${cx}" y="${ny}" text-anchor="middle" font-size="${cfs}" font-weight="700">${esc(cut(nm,room))}</text><text x="${cx}" y="${ny+cfs*1.2}" text-anchor="middle" font-size="${Math.round(12.5*sc)}" style="fill:var(--mute)">${esc(years(f))}</text>`;
+ return ctr}
 function fanHTML(f,W){
  const A5=ancestors(f,5);let known=0;for(let k=1;k<=5;k++)if(A5[k].some(Boolean))known=k;
  const N=Math.min(W>=700?5:4,Math.max(3,known+(S.canEdit?1:0))),R=Math.min(W/2-12,N*100+40,500),cx=W/2,cy=R+14,H=R+30,r0=R*.21;
  const wts=[1,1,1.2,1.35,1.45].slice(0,N),tot=wts.reduce((a,b)=>a+b,0),rr=[r0];wts.forEach(w=>rr.push(rr.at(-1)+(R-r0)*w/tot));
  const A=A5,rad=a=>a*Math.PI/180,pt=(r,a)=>[cx+r*Math.sin(rad(a)),cy-r*Math.cos(rad(a))];
  const arc=(r1,r2,a1,a2)=>{const [x1,y1]=pt(r2,a1),[x2,y2]=pt(r2,a2),[x3,y3]=pt(r1,a2),[x4,y4]=pt(r1,a1);return `M${x1.toFixed(1)} ${y1.toFixed(1)}A${r2} ${r2} 0 0 1 ${x2.toFixed(1)} ${y2.toFixed(1)}L${x3.toFixed(1)} ${y3.toFixed(1)}A${r1} ${r1} 0 0 0 ${x4.toFixed(1)} ${y4.toFixed(1)}Z`};
- const cut=(s,n)=>s.length>n?s.slice(0,Math.max(1,n-1))+'…':s;
  let out='';
  const sc=Math.max(.6,Math.min(1,R/380));
  for(let k=1;k<=N;k++){const span=180/2**k,r1=rr[k-1],r2=rr[k],rm=(r1+r2)/2,fs=+([0,14,12.5,11.5,10.5,9.5][k]*sc).toFixed(1);
@@ -332,14 +341,64 @@ function fanHTML(f,W){
      txt=`<g transform="translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${rot.toFixed(1)})">${ls.filter(l=>l[0]).map((l,i)=>`<text y="${(h0+i*fs*1.2+fs*.35).toFixed(1)}" text-anchor="middle" font-size="${fs}" font-weight="${l[1]}">${esc(l[0])}</text>`).join('')}</g>`}}
    else if(S.canEdit&&child){const [x,y]=pt(rm,am);txt=`<text x="${x.toFixed(1)}" y="${(y+6).toFixed(1)}" text-anchor="middle" font-size="18" style="fill:var(--acc)">+</text>`}
    out+=`<g class="${act?'sec':''}" ${act}><path d="${arc(r1,r2,a1,a2)}" style="fill:${fill}" stroke="var(--surface)" stroke-width="2"/>${txt}</g>`}}
- const src=photoSrc(f);let ctr=`<path d="M${cx-r0} ${cy}A${r0} ${r0} 0 0 1 ${cx+r0} ${cy}Z" style="fill:color-mix(in srgb,var(--gold) 28%,var(--surface))" stroke="var(--gold)" stroke-width="2"/>`;
- const cfs=Math.round(15*sc),room=Math.floor(r0*1.7/(cfs*.56)),nm=fullName(f).length>room&&f.first?f.first:fullName(f);
- if(src&&r0>=60){const pr=r0*.3;ctr+=`<clipPath id="fc"><circle cx="${cx}" cy="${cy-r0*.6}" r="${pr}"/></clipPath><image href="${esc(src)}" x="${cx-pr}" y="${cy-r0*.6-pr}" width="${pr*2}" height="${pr*2}" clip-path="url(#fc)" preserveAspectRatio="xMidYMid slice"/>`}
- const ny=src&&r0>=60?cy-r0*.17:cy-r0*.42;
- ctr+=`<text x="${cx}" y="${ny}" text-anchor="middle" font-size="${cfs}" font-weight="700">${esc(cut(nm,room))}</text><text x="${cx}" y="${ny+cfs*1.2}" text-anchor="middle" font-size="${Math.round(12.5*sc)}" style="fill:var(--mute)">${esc(years(f))}</text>`;
- return `<svg class="fan" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="Éventail des ancêtres de ${esc(nm)}">${out}${ctr}</svg><div class="legend"><span><i style="background:color-mix(in srgb,var(--M) 35%,var(--surface))"></i>Côté paternel</span><span><i style="background:color-mix(in srgb,var(--F) 35%,var(--surface))"></i>Côté maternel</span></div>`}
+ const ctr=fanCenter(f,cx,cy,r0,sc);
+ return `<svg class="fan" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="Éventail des ancêtres de ${esc(fullName(f))}">${out}${ctr}</svg><div class="legend"><span><i style="background:color-mix(in srgb,var(--M) 35%,var(--surface))"></i>Côté paternel</span><span><i style="background:color-mix(in srgb,var(--F) 35%,var(--surface))"></i>Côté maternel</span></div>`}
+
+/* ---------- descendants ---------- */
+/* arborescence complète des descendants ; une personne déjà développée ailleurs n'est pas répétée avec ses enfants */
+function descTree(f){const seen=new Set();
+ const walk=(p,gen)=>{const n={p,gen,fam:[],kids:[]};if(seen.has(p.id)){n.again=true;return n}seen.add(p.id);
+  const all=childrenOf(p),left=new Set(all),fam=unionsOf(p).map(u=>({u,sid:spouse(u,p)}));
+  for(const c of all)for(const x of parentsOf(c))if(x!==p.id&&P(x)&&!fam.some(m=>m.sid===x))fam.push({u:null,sid:x});
+  const take=(m,t)=>{m.kids=[];for(const c of all)if(left.has(c)&&t(c)){left.delete(c);const k=walk(c,gen+1);m.kids.push(k);n.kids.push(k)}};
+  const solo={solo:true};take(solo,c=>!parentsOf(c).some(x=>fam.some(m=>m.sid===x)));
+  fam.forEach(m=>take(m,c=>parentsOf(c).includes(m.sid)));
+  n.fam=solo.kids.length?[solo,...fam]:fam;return n};
+ return walk(f,0)}
+function descStats(f){const ids=new Set();let g=0;(function w(n){for(const k of n.kids){ids.add(k.p.id);g=Math.max(g,k.gen);w(k)}})(descTree(f));return {n:ids.size,g}}
+function descInfo(f){const {n,g}=descStats(f);return n?`${n} descendant${n>1?'s':''} de ${fullName(f)} sur ${g} génération${g>1?'s':''}`:`Aucun descendant enregistré pour ${fullName(f)}`}
+function descLayout(f){const root=descTree(f),nodes=[],lines=[],labels=[],DU=64,GF=GX*2,VY=CH+GY+12;
+ const ln=(x1,y1,x2,y2,d)=>lines.push({x1,y1,x2,y2,d}),pw=n=>n.gen?CW:FW;
+ const measure=n=>{n.own=pw(n)+n.fam.filter(m=>!m.solo).length*(DU+CW);n.kw=0;let first=true;
+  for(const m of n.fam)if(m.kids.length){m.w=0;m.kids.forEach((k,i)=>{measure(k);m.w+=k.w+(i?GX:0)});n.kw+=m.w+(first?0:GF);first=false}
+  n.w=Math.max(n.own,n.kw)};
+ const place=(n,left,y)=>{const h=n.gen?CH:FH,w=pw(n),mid=y+h/2,x0=left+(n.w-n.own)/2;n.x=x0+w/2;
+  nodes.push({p:n.p,x:n.x,y,w,h,focus:!n.gen,badge:n.again?childrenOf(n.p).length:0});
+  let sx0=x0+w,kx=left+(n.w-n.kw)/2;const y1=n.gen?y+VY:y+FH+GY+12,gs=n.fam.filter(m=>m.kids.length);
+  for(const m of n.fam){let ax=n.x,ay=y+h;
+   if(!m.solo){ln(sx0,mid,sx0+DU,mid,!!m.u?.divorced);ax=sx0+DU/2;ay=mid;
+    if(m.u?.married)labels.push({x:ax,y:mid-9,t:'∞ '+(yr(m.u.married)||m.u.married)});
+    if(m.u?.divorced)labels.push({x:ax,y:mid+19,t:'div. '+(yr(m.u.divorced)||m.u.divorced)});
+    nodes.push({p:P(m.sid),x:sx0+DU+CW/2,y:mid-CH/2,w:CW,h:CH,role:'conjoint',sp:1});sx0+=DU+CW}
+   if(!m.kids.length)continue;
+   for(const k of m.kids){place(k,kx,y1);kx+=k.w+GX}kx+=GF-GX;
+   const xs=m.kids.map(k=>k.x),by=y1-26+(gs.indexOf(m)-(gs.length-1)/2)*Math.min(8,32/gs.length);
+   ln(ax,ay,ax,by);ln(Math.min(ax,...xs),by,Math.max(ax,...xs),by);xs.forEach(x=>ln(x,by,x,y1))}};
+ measure(root);place(root,PAD,PAD);
+ return {nodes,lines,labels,TW:root.w+2*PAD,TH:Math.max(...nodes.map(n=>n.y+n.h))+PAD+10,fx:root.x,fy:PAD}}
+function descFan(f){const root=descTree(f),T=112,fs=12.5,rings=[];if(!root.kids.length)return null;
+ const leaves=n=>n.lv=n.kids.reduce((a,k)=>a+leaves(k),0)||1;leaves(root);
+ (function span(n,a){n.a1=a;n.a2=a+180*n.lv/root.lv;(rings[n.gen]??=[]).push(n);for(const k of n.kids){span(k,a);a=k.a2}})(root,-90);
+ const N=rings.length-1,rad=a=>a*Math.PI/180;let r0=84;
+ for(let k=1;k<=N;k++)r0=Math.max(r0,34/rad(Math.min(...rings[k].map(n=>n.a2-n.a1)))-(k-.5)*T);
+ const R=r0+N*T,cx=R+12,cy=R+12,W=2*R+24,H=R+28,pt=(r,a)=>[cx+r*Math.sin(rad(a)),cy-r*Math.cos(rad(a))].map(v=>v.toFixed(1)).join(' ');
+ let out='';
+ for(let k=1;k<=N;k++)for(const n of rings[k]){const p=n.p,r1=r0+(k-1)*T,r2=r1+T,am=(n.a1+n.a2)/2,big=n.a2-n.a1>90?1:0;
+  const flat=(r1+r2)/2*rad(n.a2-n.a1)>T*1.3,thick=flat?T:(r1+r2)/2*rad(n.a2-n.a1),room=Math.floor((flat?Math.min(200,r1*rad(n.a2-n.a1)):T)*.9/(fs*.56));
+  const sp=n.fam.filter(m=>!m.solo).map(m=>P(m.sid)).filter(Boolean);
+  let ls=[[p.first||fullName(p),600],[p.first?p.last||'':'',700],[years(p),400],...sp.map(x=>['∞ '+(x.first||fullName(x)),400])].filter(l=>l[0]);
+  ls=ls.slice(0,Math.max(1,Math.floor(thick*.92/(fs*1.2))));const h0=-(ls.length-1)*fs*.6,rot=flat?am:am<0?am+90:am-90;
+  const tip=[fullName(p),years(p),sp.length?'avec '+sp.map(fullName).join(', '):''].filter(Boolean).join(' · ');
+  out+=`<g class="sec" data-act="focus" data-id="${esc(p.id)}"><title>${esc(tip)}</title><path d="M${pt(r2,n.a1)}A${r2} ${r2} 0 ${big} 1 ${pt(r2,n.a2)}L${pt(r1,n.a2)}A${r1} ${r1} 0 ${big} 0 ${pt(r1,n.a1)}Z" style="fill:${sx(p)==='n'?'color-mix(in srgb,var(--line) 60%,var(--surface))':`color-mix(in srgb,var(--${sx(p)}) ${Math.max(12,38-k*5)}%,var(--surface))`}" stroke="var(--surface)" stroke-width="2"/><g transform="translate(${pt((r1+r2)/2,am)}) rotate(${rot.toFixed(1)})">${ls.map((l,i)=>`<text y="${(h0+i*fs*1.2+fs*.35).toFixed(1)}" text-anchor="middle" font-size="${fs}" font-weight="${l[1]}">${esc(cut(l[0],room))}</text>`).join('')}</g></g>`}
+ return {W,H,html:z=>`<svg class="fan" viewBox="0 0 ${W} ${H}" style="width:${W*z}px;height:${H*z}px;margin:0 auto" role="img" aria-label="Éventail des descendants de ${esc(fullName(f))}">${out}${fanCenter(f,cx,cy,r0,1)}</svg><div class="legend"><span><i style="background:color-mix(in srgb,var(--M) 35%,var(--surface))"></i>Hommes</span><span><i style="background:color-mix(in srgb,var(--F) 35%,var(--surface))"></i>Femmes</span><span>∞ conjoint</span></div>`}}
+function drawDesc(st,f){st.style.overflow='';const fan=S.view==='fan'?descFan(f):null,zl=$('#zl');
+ if(S.view==='fan'&&!fan){st.innerHTML=`<div class="empty"><p class="mute">Aucun descendant enregistré pour ${esc(fullName(f))}.</p></div>`;return}
+ const L=fan?null:descLayout(f),w=fan?fan.W:L.TW,z=S.zoom??Math.min(1,Math.max(.45,(st.clientWidth-16)/w));S.zf=z;
+ st.innerHTML=fan?fan.html(z):treeHTML(L,z);if(zl)zl.textContent=Math.round(z*100)+' %';
+ st.scrollLeft=Math.max(0,(fan?w/2:L.fx)*z-st.clientWidth/2);st.scrollTop=fan?Math.max(0,fan.H*z-st.clientHeight+40):0}
 
 function drawStage(){const st=$('#stage'),f=P(S.focus);if(!st||!f)return;
+ if(S.dir==='desc')return drawDesc(st,f);
  if(S.view==='fan'){st.style.overflow='hidden';st.innerHTML=fanHTML(f,Math.max(300,st.clientWidth-24));return}
  st.style.overflow='';const L=treeLayout(f);const fit=Math.min(1,Math.max(.45,(st.clientWidth-16)/L.TW));const z=S.zoom??fit;S.zf=z;
  st.innerHTML=treeHTML(L,z);const zl=$('#zl');if(zl)zl.textContent=Math.round(z*100)+' %';
@@ -469,8 +528,8 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');
  if(!e.target.closest('.menu'))document.querySelectorAll('.menu[open]').forEach(d=>d.open=false);
  if(!b){if(e.target.dataset?.ov)closeModal();return}const a=b.dataset.act,i=b.dataset.i;
  if(a==='focus'){S.focus=b.dataset.id;prefs(true);render();if(innerWidth<1000)$('#stage')?.scrollIntoView({behavior:'smooth',block:'start'})}
- else if(a==='view'){S.view=b.dataset.v;prefs(true);render()}
- else if(a==='zin'||a==='zout'){S.zoom=Math.min(1.5,Math.max(.35,Math.round(((S.zoom??S.zf)+(a==='zin'?.1:-.1))*10)/10));drawStage()}
+ else if(a==='view'||a==='dir'){S[a]=b.dataset.v;S.zoom=null;prefs(true);render()}
+ else if(a==='zin'||a==='zout'){S.zoom=Math.min(1.5,Math.max(.2,Math.round(((S.zoom??S.zf)+(a==='zin'?.1:-.1))*10)/10));drawStage()}
  else if(a==='zfit'){S.zoom=null;drawStage()}
  else if(a==='pickc'&&M){collect();pickContactPhoto().then(blob=>{if(blob===undefined||!M)return;if(!blob)return toast("Ce contact n'a pas de photo.");setPhoto(blob)}).catch(()=>toast("Impossible d'accéder aux contacts sur cet appareil."))}
  else if(a==='pickd'&&S.canEdit){const id=b.dataset.id;pickContactPhoto().then(async blob=>{if(blob===undefined)return;if(!blob)return toast("Ce contact n'a pas de photo.");const p=P(id);if(!p)return;try{const ph=await preparePhoto(blob);await put('people',id,{...p,...ph});toast('Photo ajoutée.')}catch(e){toast("La photo n'a pas pu être enregistrée.")}}).catch(()=>toast("Impossible d'accéder aux contacts sur cet appareil."))}
