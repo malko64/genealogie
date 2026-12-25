@@ -91,6 +91,8 @@ div.node.ghost{cursor:default}
 .dhd .btn{flex:none}
 .dinfo{margin:0;font-size:14px}
 .depth{min-height:38px;width:auto;padding:0 10px;border-radius:10px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font:600 13px Inter,sans-serif}
+.fanh{margin:14px 0 0;text-align:center;font:700 15px 'Plus Jakarta Sans',Inter,sans-serif}
+.hist{display:grid;gap:0}.hist>div{padding:10px 0;border-bottom:1px solid var(--line)}.hist p{margin:2px 0}.hist small{color:var(--mute)}.hist ul{margin:4px 0 0;padding-left:18px;font-size:14px;color:var(--mute);overflow-wrap:anywhere}
 .node.sp{background:color-mix(in srgb,var(--surface) 70%,var(--bg));border-style:dashed}
 .legend{display:flex;gap:18px;justify-content:center;font-size:13px;color:var(--mute);padding:0 0 14px}
 .legend i{display:inline-block;width:12px;height:12px;border-radius:4px;margin-right:6px;vertical-align:-1px}
@@ -168,9 +170,10 @@ const $=s=>document.querySelector(s);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const uid=p=>p+Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 const DP='jj/mm/aaaa ou aaaa';
-const S={trees:[],people:[],unions:[],tree:null,focus:null,q:'',ready:false,canEdit:false,view:'tree',dir:'asc',full:false,depth:0,zoom:null,zf:1};
+const S={trees:[],people:[],unions:[],tree:null,focus:null,q:'',ready:false,canEdit:false,view:'tree',admins:[],me:null,dir:'all',full:false,depth:0,zoom:null,zf:1};
 let db=null,auth=null,M=null;
 const UK='genealogie-ui';
+/* ancien compte partagé : sans aucun droit, gardé pour nommer ses entrées dans l'historique */
 const FAMILY_EMAIL='famille@genealogie-lh7m3.app',ADMIN_EMAIL='admin@genealogie-lh7m3.app';
 const canCam=()=>matchMedia('(pointer:coarse)').matches;
 const canPickContact=()=>'contacts' in navigator&&typeof navigator.contacts?.select==='function';
@@ -182,8 +185,14 @@ const LOGO=`<svg width="34" height="34" viewBox="0 0 32 32" aria-hidden="true"><
 /* ---------- stockage ---------- */
 /* chaque écriture est accompagnée, dans le même lot atomique, d'une entrée d'historique (version avant / après) */
 const cur=(c,id)=>{const o=(S[c]||[]).find(x=>x.id===id);if(!o)return null;const d={...o};delete d.id;return d};
+/* qui et quand : jointe à chaque entrée de l'historique (ts = heure du serveur) */
+const signature=()=>{const u=auth.currentUser;return {at:Date.now(),ts:firebase.firestore.FieldValue.serverTimestamp(),by:u?.email||'',uid:u?.uid||'',who:S.isAdmin?'Administrateur principal':S.me?.name||'',person:S.me?.person||''}};
+/* enregistrer une fiche sans rien changer n'écrit rien */
+const sameDoc=(c,a,b)=>{const n=v=>v===undefined||v===null||v===false?'':v,pair=o=>[o.a,o.b].sort().join();
+ return [...new Set([...Object.keys(a),...Object.keys(b)])].every(k=>c==='unions'&&(k==='a'||k==='b')?pair(a)===pair(b):JSON.stringify(n(a[k]))===JSON.stringify(n(b[k])))};
 async function logged(c,id,after){const ref=db.collection(c).doc(id),before=cur(c,id),b=db.batch();
- const h={at:Date.now(),by:auth.currentUser?.email||'',coll:c,doc:id,op:after?'set':'delete',before,after};
+ if(before&&after&&sameDoc(c,before,after))return;
+ const h={...signature(),coll:c,doc:id,op:after?'set':'delete',before,after};
  if(before&&after&&before.photoData&&before.photoData===after.photoData){h.before={...before};delete h.before.photoData;h.samePhoto=true}
  if(after)b.set(ref,after);else b.delete(ref);b.set(db.collection('history').doc(),h);await b.commit()}
 async function put(c,id,data){const d={...data};delete d.id;await logged(c,id,d)}
@@ -193,7 +202,7 @@ async function del(c,id){await logged(c,id,null)}
 const COLLS=['trees','people','unions','history'];
 async function exportBackup(){toast('Préparation de la sauvegarde…');
  try{const out={app:'genealogie',version:1,exported:new Date().toISOString()};
-  for(const c of COLLS){const s=await db.collection(c).get();out[c]=s.docs.map(d=>({...d.data(),id:d.id}))}
+  for(const c of COLLS){const s=await db.collection(c).get();out[c]=s.docs.map(d=>{const x={...d.data(),id:d.id};if(x.ts?.toMillis)x.ts=x.ts.toMillis();return x})}
   const a=document.createElement('a'),u=URL.createObjectURL(new Blob([JSON.stringify(out)],{type:'application/json'}));
   a.href=u;a.download='genealogie-sauvegarde-'+out.exported.slice(0,10)+'.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),5000);
   toast(`Sauvegarde téléchargée : ${out.people.length} personnes, ${out.unions.length} unions, ${out.history.length} modifications dans l'historique.`)}
@@ -211,10 +220,10 @@ async function importBackup(){const o=M.data;M.busy=true;M.err='';renderModal();
  try{let b=db.batch(),ops=0,size=0,done=0;
   const flush=async()=>{if(!ops)return;await b.commit();done+=ops;M.prog=`${done} / ${items.length} éléments importés…`;renderModal();b=db.batch();ops=0;size=0};
   for(const [c,id,d] of items){const sz=JSON.stringify(d).length;if(ops>=400||size+sz>4e6)await flush();b.set(db.collection(c).doc(id),d);ops++;size+=sz}
-  b.set(db.collection('history').doc(),{at:Date.now(),by:auth.currentUser?.email||'',coll:'*',doc:'',op:'import',file:M.name,count:items.length});ops++;await flush();
+  b.set(db.collection('history').doc(),{...signature(),coll:'*',doc:'',op:'import',file:M.name,count:items.length});ops++;await flush();
   closeModal();toast(`Import terminé : ${items.length} éléments.`)}
  catch(e){M.busy=false;M.err='Import interrompu ('+(e?.code||'erreur')+'). Les éléments déjà importés sont enregistrés ; vous pouvez relancer l\'import sans risque.';renderModal()}}
-function prefs(save){try{if(save)localStorage.setItem(UK,JSON.stringify({tree:S.tree,focus:S.focus,view:S.view,dir:S.dir}));else{const p=JSON.parse(localStorage.getItem(UK)||'{}');S.tree=p.tree||null;S.focus=p.focus||null;S.view=p.view==='fan'?'fan':'tree';S.dir=p.dir==='desc'?'desc':'asc'}}catch(e){}}
+function prefs(save){try{if(save)localStorage.setItem(UK,JSON.stringify({tree:S.tree,focus:S.focus,view:S.view,sens:S.dir}));else{const p=JSON.parse(localStorage.getItem(UK)||'{}');S.tree=p.tree||null;S.focus=p.focus||null;S.view=p.view==='fan'?'fan':'tree';S.dir=['asc','desc'].includes(p.sens)?p.sens:'all'}}catch(e){}}
 let tt;function toast(m){const t=$('#toast');t.textContent=m;t.hidden=false;clearTimeout(tt);tt=setTimeout(()=>t.hidden=true,5000)}
 
 /* ---------- données ---------- */
@@ -247,7 +256,7 @@ function ancestors(f,n){const A=[[f]];for(let k=1;k<=n;k++){A[k]=[];for(let j=0;
 /* nombre de générations d'ancêtres connues, puis nombre affiché selon le choix (0 = tout développer) */
 function ancDepth(f){const w=(p,path)=>path.length>40?0:Math.max(0,...parentsOf(p).map(P).filter(x=>x&&!path.includes(x.id)).map(x=>1+w(x,[...path,x.id])));return w(f,[f.id])}
 const FANMAX=10;
-const maxDepth=f=>S.dir==='desc'?descStats(f).g:S.view==='fan'?Math.min(FANMAX,ancDepth(f)):ancDepth(f);
+const maxDepth=f=>Math.max(S.dir==='asc'?0:descStats(f).g,S.dir==='desc'?0:S.view==='fan'?Math.min(FANMAX,ancDepth(f)):ancDepth(f));
 function depthSel(f){const K=maxDepth(f);if(K<2)return '';const d=S.depth&&S.depth<K?S.depth:0;
  return `<select class="depth" id="depthSel" aria-label="Générations affichées"><option value="0"${d?'':' selected'}>Tout développer (${K} générations)</option>${Array.from({length:K-1},(_,i)=>`<option value="${i+1}"${d===i+1?' selected':''}>+${i+1} génération${i?'s':''}</option>`).join('')}</select>`}
 
@@ -258,14 +267,14 @@ const chip=p=>`<button class="chip" data-act="focus" data-id="${esc(p.id)}">${av
 function render(){
  if(S.ready){if(!S.trees.find(t=>t.id===S.tree))S.tree=S.trees[0]?.id||null;const f=P(S.focus);if(!f||f.tree!==S.tree)S.focus=treePeople(S.tree)[0]?.id||null}
  const tr=[...S.trees].sort((a,b)=>(a.created||0)-(b.created||0)),ed=S.canEdit;
- $('#hd').innerHTML=`<p class="logo">${LOGO}<span><b>BIG</b> Généalogie</span></p>${tr.length?`<select id="treeSel" aria-label="Arbre affiché">${tr.map(t=>`<option value="${esc(t.id)}"${t.id===S.tree?' selected':''}>${esc(t.name)}</option>`).join('')}</select>`:''}${ed?`<div class="acts">${tr.length?'<button class="btn pri" data-act="add">+ Ajouter</button>':''}<details class="menu"><summary class="btn ghostb">Admin ▾</summary><div class="pop"><button data-act="newtree">Créer un nouvel arbre</button>${S.isAdmin?'<button data-act="export">Télécharger une sauvegarde</button><button data-act="import">Importer une sauvegarde</button>':''}<button data-act="pwd">${S.isAdmin?'Changer mon mot de passe':'Changer le mot de passe'}</button><button data-act="logout">Quitter le mode Admin</button></div></details></div>`:'<button class="btn ghostb" data-act="login">Connexion Admin</button>'}`;
+ $('#hd').innerHTML=`<p class="logo">${LOGO}<span><b>BIG</b> Généalogie</span></p>${tr.length?`<select id="treeSel" aria-label="Arbre affiché">${tr.map(t=>`<option value="${esc(t.id)}"${t.id===S.tree?' selected':''}>${esc(t.name)}</option>`).join('')}</select>`:''}${ed?`<div class="acts">${tr.length?'<button class="btn pri" data-act="add">+ Ajouter</button>':''}<details class="menu"><summary class="btn ghostb">Admin ▾</summary><div class="pop"><button data-act="newtree">Créer un nouvel arbre</button>${S.isAdmin?'<button data-act="export">Télécharger une sauvegarde</button><button data-act="import">Importer une sauvegarde</button><button data-act="admins">Gérer les admins</button><button data-act="hist">Historique des modifications</button>':''}<button data-act="pwd">Changer mon mot de passe</button><button data-act="logout">Quitter le mode Admin</button></div></details></div>`:'<button class="btn ghostb" data-act="login">Connexion Admin</button>'}`;
  const m=$('#main');document.body.classList.toggle('fs',S.full&&S.ready&&!!P(S.focus));
  if(!S.ready){m.innerHTML='<p class="mute">Chargement des arbres…</p>';return}
- if(!S.tree){m.innerHTML=ed?`<div class="empty"><h2>Votre arbre commence ici</h2><p class="mute">Donnez un nom à l'arbre, puis ajoutez une première personne avec ses parents et ses enfants.</p><button class="btn pri" data-act="newtree">Créer mon premier arbre</button></div>`:`<div class="empty"><h2>L'arbre n'est pas encore rempli</h2><p class="mute">Les membres de la famille peuvent l'alimenter avec le mot de passe familial.</p><button class="btn pri" data-act="login">Se connecter</button></div>`;return}
+ if(!S.tree){m.innerHTML=ed?`<div class="empty"><h2>Votre arbre commence ici</h2><p class="mute">Donnez un nom à l'arbre, puis ajoutez une première personne avec ses parents et ses enfants.</p><button class="btn pri" data-act="newtree">Créer mon premier arbre</button></div>`:`<div class="empty"><h2>L'arbre n'est pas encore rempli</h2><p class="mute">Les admins autorisés peuvent l'alimenter.</p><button class="btn pri" data-act="login">Se connecter</button></div>`;return}
  const f=P(S.focus);
  if(!f){m.innerHTML=`<div class="empty"><h2>Cet arbre est vide</h2>${ed?'<button class="btn pri" data-act="add">Ajouter la première personne</button>':''}</div>`;return}
  const n=treePeople(S.tree).length;
- m.innerHTML=`<section class="main-col${S.full?' full':''}"><div class="tools"><div class="seg" role="tablist"><button data-act="view" data-v="tree" class="${S.view==='tree'?'on':''}">Arbre</button><button data-act="view" data-v="fan" class="${S.view==='fan'?'on':''}">Éventail</button></div><div class="seg" role="tablist"><button data-act="dir" data-v="asc" class="${S.dir==='asc'?'on':''}">Ancêtres</button><button data-act="dir" data-v="desc" class="${S.dir==='desc'?'on':''}">Descendants</button></div>${depthSel(f)}<div class="zoom"><button data-act="zout" aria-label="Dézoomer">−</button><span class="zl" id="zl"></span><button data-act="zin" aria-label="Zoomer">+</button><button data-act="zfit" class="btn" style="width:auto;font-size:13px;min-height:38px">Ajuster</button></div></div><div class="dhd">${S.dir==='desc'||S.full?`<p class="mute dinfo">${esc(S.dir==='desc'?descInfo(f):'Ancêtres de '+fullName(f))}</p>`:''}${S.full?'<button class="btn pri" id="fsx" data-act="unfull">✕ Fermer</button>':''}</div><div class="board" id="stage"></div></section>
+ m.innerHTML=`<section class="main-col${S.full?' full':''}"><div class="tools"><div class="seg" role="tablist"><button data-act="view" data-v="tree" class="${S.view==='tree'?'on':''}">Arbre</button><button data-act="view" data-v="fan" class="${S.view==='fan'?'on':''}">Éventail</button></div><div class="seg" role="tablist"><button data-act="dir" data-v="all" class="${S.dir==='all'?'on':''}">Tout</button><button data-act="dir" data-v="asc" class="${S.dir==='asc'?'on':''}">Ancêtres</button><button data-act="dir" data-v="desc" class="${S.dir==='desc'?'on':''}">Descendants</button></div>${depthSel(f)}<div class="zoom"><button data-act="zout" aria-label="Dézoomer">−</button><span class="zl" id="zl"></span><button data-act="zin" aria-label="Zoomer">+</button><button data-act="zfit" class="btn" style="width:auto;font-size:13px;min-height:38px">Ajuster</button></div></div><div class="dhd">${S.dir!=='asc'||S.full?`<p class="mute dinfo">${esc(S.dir!=='asc'?descInfo(f):'Ancêtres de '+fullName(f))}</p>`:''}${S.full?'<button class="btn pri" id="fsx" data-act="unfull">✕ Fermer</button>':''}</div><div class="board" id="stage"></div></section>
  <aside class="side"><div class="cardx det">${detailHTML(f)}</div><div class="cardx"><h3>Toutes les personnes · ${n}</h3><input id="q" type="search" placeholder="Rechercher un nom" value="${esc(S.q)}" aria-label="Rechercher"><div class="plist" id="plist"></div></div></aside>`;
  renderList();drawStage();
 }
@@ -303,20 +312,6 @@ function treeLayout(f){
   if(n.par.length){const yM=y-GY/2,xs=n.par.map(m=>m.x);ln(n.x,y,n.x,yM);if(xs.length>1)ln(Math.min(...xs),yM,Math.max(...xs),yM);xs.forEach(x=>ln(x,y-GY,x,yM))}};
  const root=build(f,0,[f.id]);put(root,0);const cx=root.x;
  nodes.push({p:f,x:cx,y:y0,w:FW,h:FH,focus:1});
- const kids=childrenOf(f),groups=[],used=new Set(),ly=y0+FH/2;let nr=0,nl=0;
- unionsOf(f).forEach((u,i)=>{const side=i%2===0?1:-1,n=side>0?nr++:nl++;const sid=spouse(u,f),sp=P(sid);
-  const sxp=cx+side*(FW/2+GU+CW/2+n*(CW+GU));nodes.push({p:sp,x:sxp,y:ly-CH/2,w:CW,h:CH,role:'conjoint'});
-  const inner=sxp-side*CW/2,ax=n===0?(cx+side*FW/2+inner)/2:inner-side*GU/2;
-  ln(n===0?cx+side*FW/2:inner-side*GU,ly,inner,ly,!!u.divorced);
-  if(u.married)labels.push({x:ax,y:ly-9,t:'∞ '+(yr(u.married)||u.married)});
-  if(u.divorced)labels.push({x:ax,y:ly+19,t:'div. '+(yr(u.divorced)||u.divorced)});
-  const k=kids.filter(c=>parentsOf(c).includes(sid));k.forEach(c=>used.add(c.id));if(k.length)groups.push({ax,ay:ly,kids:k})});
- const rest=kids.filter(c=>!used.has(c.id));if(rest.length)groups.push({ax:cx,ay:y0+FH,kids:rest});
- groups.sort((a,b)=>a.ax-b.ax);const y1=y0+FH+GY;let right=-Infinity;
- groups.forEach((gp,gi)=>{const w=gp.kids.length*CW+(gp.kids.length-1)*GX;let left=gp.ax-w/2;if(left<right+GX*2)left=right+GX*2;right=left+w;
-  const xs=gp.kids.map((c,i)=>left+CW/2+i*(CW+GX)),by=y1-GY/2+(gi-(groups.length-1)/2)*8;
-  ln(gp.ax,gp.ay,gp.ax,by);ln(Math.min(gp.ax,xs[0]),by,Math.max(gp.ax,xs.at(-1)),by);
-  gp.kids.forEach((c,i)=>{ln(xs[i],by,xs[i],y1);nodes.push({p:c,x:xs[i],y:y1,w:CW,h:CH,badge:childrenOf(c).length})})});
  const minX=Math.min(...nodes.map(n=>n.x-n.w/2)),maxX=Math.max(...nodes.map(n=>n.x+n.w/2)),maxY=Math.max(...nodes.map(n=>n.y+n.h));
  const dx=PAD-minX,dy=PAD;
  nodes.forEach(n=>{n.x+=dx;n.y+=dy});lines.forEach(l=>{l.x1+=dx;l.x2+=dx;l.y1+=dy;l.y2+=dy});labels.forEach(l=>{l.x+=dx;l.y+=dy});
@@ -326,6 +321,13 @@ function nodeHTML(n){const st=`left:${n.x-n.w/2}px;top:${n.y}px;width:${n.w}px;h
   return S.canEdit&&n.role!=='conjoint'?`<button class="node ghost" style="${st}" data-act="edit" data-id="${esc(n.of)}"><span class="plus">+</span><span class="nm">Ajouter ${n.role==='mère'?'la mère':'le père'}</span></button>`:`<div class="node ghost" style="${st}"><span class="nm">${lab}</span></div>`}
  return `<button class="node${n.focus?' focus':''}${n.sp?' sp':''}" style="${st}" data-act="focus" data-id="${esc(p.id)}">${av(p,n.focus?58:42)}<span class="tx"><span class="nm">${esc(fullName(p))}</span><span class="yr">${esc(years(p))||'&nbsp;'}</span></span>${n.badge?`<span class="badge">${n.badge} enfant${n.badge>1?'s':''}</span>`:''}</button>`}
 function treeHTML(L,z){return `<div class="canvas" style="width:${L.TW}px;height:${L.TH}px;zoom:${z}"><svg width="${L.TW}" height="${L.TH}" aria-hidden="true">${L.lines.map(l=>`<line x1="${l.x1}" y1="${l.y1}" x2="${l.x2}" y2="${l.y2}" stroke="var(--wire)" stroke-width="2" stroke-linecap="round"${l.d?' stroke-dasharray="6 6"':''}/>`).join('')}${L.labels.map(l=>`<text x="${l.x}" y="${l.y}" text-anchor="middle" font-size="12" font-weight="600" fill="var(--mute)" style="paint-order:stroke;stroke:var(--bg);stroke-width:5px">${esc(l.t)}</text>`).join('')}</svg>${L.nodes.map(nodeHTML).join('')}</div>`}
+
+/* vue « Tout » : ancêtres au-dessus, conjoints et tous les descendants en dessous */
+function allLayout(f){const A=treeLayout(f),D=descLayout(f),ox=D.fx-A.fx,oy=D.fy-A.fy;
+ const nodes=[...A.nodes.filter(n=>!n.focus).map(n=>({...n,x:n.x+ox,y:n.y+oy})),...D.nodes],lines=[...A.lines.map(l=>({...l,x1:l.x1+ox,x2:l.x2+ox,y1:l.y1+oy,y2:l.y2+oy})),...D.lines],labels=D.labels;
+ const dx=PAD-Math.min(...nodes.map(n=>n.x-n.w/2)),dy=PAD-Math.min(...nodes.map(n=>n.y));
+ nodes.forEach(n=>{n.x+=dx;n.y+=dy});lines.forEach(l=>{l.x1+=dx;l.x2+=dx;l.y1+=dy;l.y2+=dy});labels.forEach(l=>{l.x+=dx;l.y+=dy});
+ return {nodes,lines,labels,TW:Math.max(...nodes.map(n=>n.x+n.w/2))+PAD,TH:Math.max(...nodes.map(n=>n.y+n.h))+PAD+10,fx:D.fx+dx,fy:D.fy+dy}}
 
 /* ---------- vue éventail ---------- */
 const cut=(s,n)=>s.length>n?s.slice(0,Math.max(1,n-1))+'…':s;
@@ -361,6 +363,8 @@ function fanHTML(f,W,z){
  const ctr=fanCenter(f,cx,cy,r0,sc);
  return `<svg class="fan" viewBox="0 0 ${W} ${H}" style="width:${W}px;height:${H}px;margin:0 auto" role="img" aria-label="Éventail des ancêtres de ${esc(fullName(f))}">${out}${ctr}</svg><div class="legend"><span><i style="background:color-mix(in srgb,var(--M) 35%,var(--surface))"></i>Côté paternel</span><span><i style="background:color-mix(in srgb,var(--F) 35%,var(--surface))"></i>Côté maternel</span></div>`}
 
+/* échelle : choisie, dessin entier (« Ajuster »), ou lisible par défaut */
+const scaleFor=(st,w,h)=>+S.zoom||(S.zoom==='fit'?Math.max(.08,Math.min(1,(st.clientWidth-16)/w,(Math.max(st.clientHeight,S.full?0:Math.min(480,innerHeight-170))-16)/h)):Math.min(1,Math.max(.45,(st.clientWidth-16)/w)));
 /* ---------- descendants ---------- */
 /* arborescence complète des descendants ; une personne déjà développée ailleurs n'est pas répétée avec ses enfants */
 function descTree(f,max=Infinity){const seen=new Set();
@@ -411,15 +415,18 @@ function descFan(f){const root=descTree(f,S.depth||Infinity),T=112,fs=12.5,rings
  return {W,H,html:z=>`<svg class="fan" viewBox="0 0 ${W} ${H}" style="width:${W*z}px;height:${H*z}px;margin:0 auto" role="img" aria-label="Éventail des descendants de ${esc(fullName(f))}">${out}${fanCenter(f,cx,cy,r0,1)}</svg><div class="legend"><span><i style="background:color-mix(in srgb,var(--M) 35%,var(--surface))"></i>Hommes</span><span><i style="background:color-mix(in srgb,var(--F) 35%,var(--surface))"></i>Femmes</span><span>∞ conjoint</span></div>`}}
 function drawDesc(st,f){st.style.overflow='';const fan=S.view==='fan'?descFan(f):null,zl=$('#zl');
  if(S.view==='fan'&&!fan){st.innerHTML=`<div class="empty"><p class="mute">Aucun descendant enregistré pour ${esc(fullName(f))}.</p></div>`;return}
- const L=fan?null:descLayout(f),w=fan?fan.W:L.TW,z=S.zoom??Math.min(1,Math.max(.45,Math.min((st.clientWidth-16)/w,S.full&&fan?(st.clientHeight-50)/fan.H:1)));S.zf=z;
+ const L=fan?null:descLayout(f),w=fan?fan.W:L.TW,z=!S.zoom&&S.full&&fan?Math.min(1,Math.max(.45,Math.min((st.clientWidth-16)/w,(st.clientHeight-50)/fan.H))):scaleFor(st,w,fan?fan.H+40:L.TH);S.zf=z;
  st.innerHTML=fan?fan.html(z):treeHTML(L,z);if(zl)zl.textContent=Math.round(z*100)+' %';
  st.scrollLeft=Math.max(0,(fan?w/2:L.fx)*z-st.clientWidth/2);st.scrollTop=fan?Math.max(0,fan.H*z-st.clientHeight+40):0}
 
 function drawStage(){const st=$('#stage'),f=P(S.focus);if(!st||!f)return;
  if(S.dir==='desc')return drawDesc(st,f);
- if(S.view==='fan'){st.style.overflow='';const z=S.zoom??1;S.zf=z;st.innerHTML=fanHTML(f,Math.max(300,S.full?Math.min(st.clientWidth-24,2*(st.clientHeight-80)):st.clientWidth-24),z);
+ if(S.dir==='all'&&S.view==='fan'){st.style.overflow='';const D=descFan(f),anc=ancDepth(f)>0||S.canEdit||!D,W=Math.max(300,st.clientWidth-24),z=+S.zoom||1;S.zf=z;
+  st.innerHTML=`<div>${anc?`<p class="fanh">Ancêtres</p>${fanHTML(f,W,z)}`:''}${D?`<p class="fanh">Descendants</p>${D.html(Math.min(1,W/D.W)*z)}`:''}</div>`;
+  const zl=$('#zl');if(zl)zl.textContent=Math.round(z*100)+' %';st.scrollLeft=(st.scrollWidth-st.clientWidth)/2;return}
+ if(S.view==='fan'){st.style.overflow='';const z=+S.zoom||1;S.zf=z;st.innerHTML=fanHTML(f,Math.max(300,S.full?Math.min(st.clientWidth-24,2*(st.clientHeight-80)):st.clientWidth-24),z);
   const zl=$('#zl');if(zl)zl.textContent=Math.round(z*100)+' %';st.scrollLeft=(st.scrollWidth-st.clientWidth)/2;st.scrollTop=st.scrollHeight;return}
- st.style.overflow='';const L=treeLayout(f);const fit=Math.min(1,Math.max(.45,(st.clientWidth-16)/L.TW));const z=S.zoom??fit;S.zf=z;
+ st.style.overflow='';const L=S.dir==='all'?allLayout(f):treeLayout(f);const z=scaleFor(st,L.TW,L.TH);S.zf=z;
  st.innerHTML=treeHTML(L,z);const zl=$('#zl');if(zl)zl.textContent=Math.round(z*100)+' %';
  st.scrollLeft=Math.max(0,L.fx*z-st.clientWidth/2);st.scrollTop=Math.max(0,(L.fy+FH/2)*z-st.clientHeight/2)}
 
@@ -444,7 +451,7 @@ function newChild(u){const last=childLast(u);return {sel:'new',first:'',last,aut
 function refreshChildNames(){if(M?.type!=='fiche'&&M?.type!=='wiz')return;
  const up=(c,k,u)=>{if(c.auto===undefined||c.last!==c.auto)return;c.last=c.auto=childLast(u);const el=document.querySelector(`#modal [name="${k}.last"]`);if(el)el.value=c.last};
  M.ch.forEach((c,i)=>up(c,'ch.'+i));(M.un||[]).forEach((u,i)=>u.nk.forEach((c,j)=>up(c,`un.${i}.nk.${j}`,u)))}
-function renderModal(){const box=$('#modal');if(!M){box.innerHTML='';return}const ov=box.querySelector('.ov'),st=ov?ov.scrollTop:0;box.innerHTML=`<div class="ov" data-ov="1"><form class="panel" id="mform">${M.type==='wiz'?wizHTML():M.type==='login'?loginHTML():M.type==='pwd'?pwdHTML():M.type==='imp'?impHTML():ficheHTML()}</form></div>`;box.querySelector('.ov').scrollTop=st}
+function renderModal(){const box=$('#modal');if(!M){box.innerHTML='';return}const ov=box.querySelector('.ov'),st=ov?ov.scrollTop:0;box.innerHTML=`<div class="ov" data-ov="1"><form class="panel" id="mform">${M.type==='wiz'?wizHTML():M.type==='login'?loginHTML():M.type==='pwd'?pwdHTML():M.type==='imp'?impHTML():M.type==='adm'?admHTML():M.type==='hist'?histHTML():ficheHTML()}</form></div>`;box.querySelector('.ov').scrollTop=st}
 function closeModal(){if(M?.photoURL)URL.revokeObjectURL(M.photoURL);M=null;renderModal()}
 const emptyPerson=()=>({first:'',last:'',sex:'',birth:'',birthPlace:'',death:'',deathPlace:'',notes:''});
 
@@ -535,14 +542,71 @@ async function saveFiche(){collect();const f=P(M.id);if(!f)return closeModal();c
 async function deletePerson(){const f=P(M.id);if(!f)return closeModal();const us=unionsOf(f),ks=S.people.filter(c=>(c.parents||[]).includes(f.id)).map(c=>[c.id,(c.parents||[]).filter(x=>x!==f.id)]);
  try{for(const u of us)await del('unions',u.id);for(const [id,np] of ks)await setParents(id,np);await del('people',f.id);if(S.focus===f.id)S.focus=(f.parents||[])[0]||null;closeModal();render()}catch(e){M.err='Suppression impossible ('+(e?.code||'erreur')+').';renderModal()}}
 
+/* ---------- admins nommés par l'administrateur principal ---------- */
+const sortedAdmins=()=>[...S.admins].sort((a,b)=>(a.name||'').localeCompare(b.name||'','fr'));
+/* droits du compte connecté ; un retrait prend effet immédiatement */
+function updateRole(){const u=auth.currentUser,was=S.canEdit+'|'+S.isAdmin+'|'+(S.me?.id||'');
+ S.isAdmin=!!u&&u.email===ADMIN_EMAIL;S.me=u&&S.admins.find(a=>a.id===u.uid)||null;S.canEdit=S.isAdmin||!!S.me;
+ if(!S.canEdit&&M&&M.type!=='login')closeModal();if(was!==S.canEdit+'|'+S.isAdmin+'|'+(S.me?.id||''))render()}
+function newPw(){const c='abcdefghjkmnpqrstuvwxyz23456789',r=crypto.getRandomValues(new Uint32Array(10));return [...r].map(x=>c[x%c.length]).join('')}
+const dt=t=>t?new Date(t).toLocaleString('fr-FR',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}):'';
+function admHTML(){const can=S.people.filter(p=>!p.death&&!S.admins.some(a=>a.person===p.id)).sort((a,b)=>fullName(a).localeCompare(fullName(b),'fr')),tn=id=>S.trees.find(t=>t.id===id)?.name||'';
+ return `<div class="phd"><h2>Gérer les admins</h2><button type="button" class="btn" data-act="close">Fermer</button></div>
+ <p class="mute" style="margin:0">Un admin peut ajouter et modifier des personnes. Sans ce rôle, on peut seulement consulter l'arbre. Vous seul pouvez nommer ou retirer un admin et lire l'historique.</p>
+ ${M.done?`<div class="slot"><p style="margin:0"><b>${esc(M.done.name)}</b> peut se connecter en choisissant son nom, avec ce mot de passe :</p><p style="margin:0;font:700 20px ui-monospace,monospace;user-select:all;overflow-wrap:anywhere">${esc(M.done.pw)}</p><p class="mute" style="margin:0">Notez-le maintenant : il ne sera plus affiché. Cette personne pourra le changer.</p></div>`:''}
+ <div class="sec2"><h3>Admins actuels</h3>${sortedAdmins().map(a=>`<div class="slot"><b>${esc(a.name)}</b><small class="mute">${a.created?'admin depuis le '+esc(dt(a.created)):''}</small><div style="display:flex;gap:16px;flex-wrap:wrap"><button type="button" class="lnk" data-act="admpw" data-id="${esc(a.id)}">Nouveau mot de passe</button><button type="button" class="lnk" data-act="admrm" data-id="${esc(a.id)}" style="color:var(--err)">${M.conf===a.id?'Confirmer le retrait':'Retirer le rôle'}</button></div></div>`).join('')||'<p class="mute" style="margin:0">Aucun pour le moment, à part vous.</p>'}</div>
+ <div class="sec2"><h3>Nommer un admin</h3><label>Personne<select name="person"><option value="">Choisir…</option>${can.map(p=>`<option value="${esc(p.id)}"${M.person===p.id?' selected':''}>${esc(fullName(p)+(years(p)?' ('+years(p)+')':'')+(S.trees.length>1?' · '+tn(p.tree):''))}</option>`).join('')}</select></label>
+ <label>Mot de passe à lui donner (8 caractères au moins)<input name="pw" value="${esc(M.pw)}" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
+ <button type="submit" class="btn pri" style="justify-self:start"${M.busy?' disabled':''}>${M.busy?'Un instant…':"Donner le rôle d'admin"}</button></div>
+ ${M.err?`<p class="err">${esc(M.err)}</p>`:''}`}
+/* crée le compte dans une seconde instance pour ne pas déconnecter l'administrateur principal */
+async function createAccount(pid,pw){const app=firebase.initializeApp(CFG,'nouvel-admin-'+Date.now());
+ try{const a2=app.auth();await a2.setPersistence('none');const c=await a2.createUserWithEmailAndPassword('a-'+pid.toLowerCase().replace(/[^a-z0-9]/g,'')+'-'+newPw()+'@genealogie-lh7m3.app',pw);const o={uid:c.user.uid,email:c.user.email};await a2.signOut();return o}
+ finally{await app.delete().catch(()=>{})}}
+const roleLog=(b,op,o)=>b.set(db.collection('history').doc(),{...signature(),coll:'admins',doc:o.person||'',op,name:o.name||''});
+async function setAdmin(pid,name,pw,old){M.busy=true;M.err='';M.done=null;M.conf='';renderModal();
+ try{const ac=await createAccount(pid,pw),b=db.batch();b.set(db.collection('admins').doc(ac.uid),{person:pid,name,email:ac.email,created:old?.created||Date.now()});
+  if(old)b.delete(db.collection('admins').doc(old.id));roleLog(b,old?'role-pw':'role-add',{person:pid,name});await b.commit();
+  if(M?.type==='adm'){M.busy=false;M.done={name,pw};M.person='';M.pw=newPw();renderModal();document.querySelector('#modal .ov').scrollTop=0}}
+ catch(e){if(M?.type==='adm'){M.busy=false;M.err='Opération impossible ('+(e?.code||'erreur')+'). Rien n\'a changé.';renderModal()}}}
+async function grantAdmin(){collect();const p=P(M.person),pw=(M.pw||'').trim();
+ if(!p){M.err='Choisissez une personne.';return renderModal()}if(pw.length<8){M.err='Le mot de passe doit avoir au moins 8 caractères.';return renderModal()}
+ let name=fullName(p);if(S.admins.some(a=>a.name===name))name+=years(p)?' ('+years(p)+')':' (2)';await setAdmin(p.id,name,pw)}
+async function adminAct(a,id){if(a==='histmore')return loadHist();const x=S.admins.find(y=>y.id===id);M.err='';
+ if(a==='admpw'&&x)return setAdmin(x.person,x.name,newPw(),x);
+ if(a==='admrm'&&x&&M.conf!==id){M.conf=id;return renderModal()}
+ if(a!=='admrm'||!x)return;
+ M.busy=true;try{const b=db.batch();b.delete(db.collection('admins').doc(id));roleLog(b,'role-del',x);
+  await b.commit();if(M?.type==='adm'&&M.done?.name===x.name)M.done=null}
+ catch(e){if(M)M.err='Opération impossible ('+(e?.code||'erreur')+').'}
+ if(M){M.busy=false;M.conf='';renderModal()}}
+
+/* ---------- historique : qui, quand, quoi ---------- */
+const FIELDS={first:'Prénom',last:'Nom',sex:'Sexe',birth:'Naissance',birthPlace:'Lieu de naissance',death:'Décès',deathPlace:'Lieu de décès',notes:'Notes',parents:'Parents',photoData:'Photo',married:'Mariage',place:'Lieu du mariage',divorced:'Divorce',name:'Nom',a:'Conjoint',b:'Conjoint'};
+function openHist(){M={type:'hist',items:[],last:null,more:true,err:''};loadHist()}
+async function loadHist(){const m=M;m.busy=true;renderModal();try{let q=db.collection('history').orderBy('at','desc').limit(40);if(m.last)q=q.startAfter(m.last);const s=await q.get();m.items.push(...s.docs.map(d=>d.data()));m.last=s.docs.at(-1)||m.last;m.more=s.docs.length===40}catch(e){m.err='Historique indisponible ('+(e?.code||'erreur')+').'}m.busy=false;if(M===m)renderModal()}
+const histWho=h=>h.who||(h.by===ADMIN_EMAIL?'Administrateur principal':h.by===FAMILY_EMAIL?'Compte famille':h.by||'Inconnu');
+function histWhat(h){const pn=id=>P(id)?fullName(P(id)):'une personne supprimée',o=h.after||h.before||{},add=h.op==='set'&&!h.before,verb=h.op==='delete'?'a supprimé':add?'a ajouté':'a modifié';
+ if(h.op==='import')return ['a importé une sauvegarde ('+(h.count||0)+' éléments)',[]];
+ if(h.coll==='admins')return [({'role-add':`a donné le rôle d'admin à ${h.name}`,'role-del':`a retiré le rôle d'admin à ${h.name}`,'role-pw':`a changé le mot de passe de ${h.name}`})[h.op]||h.op,[]];
+ const what=h.coll==='people'?fullName(o):h.coll==='unions'?`l'union de ${pn(o.a)} et ${pn(o.b)}`:`l'arbre ${o.name||''}`,ch=[];
+ if(h.op==='set'&&h.before)for(const k of Object.keys(FIELDS)){if(k==='photoData'){if(!h.samePhoto&&(h.before[k]||'')!==(h.after[k]||''))ch.push(h.after[k]?'Photo changée':'Photo retirée');continue}
+  if((k==='a'||k==='b')&&[h.before.a,h.before.b].includes(h.after[k]))continue;
+  const v=x=>k==='parents'?(x[k]||[]).map(pn).sort().join(' et '):k==='a'||k==='b'?pn(x[k]):k==='sex'?({M:'homme',F:'femme'})[x[k]]||'':String(x[k]??''),p=v(h.before),q=v(h.after);if(p!==q)ch.push(`${FIELDS[k]} : ${p||'vide'} → ${q||'vide'}`)}
+ return [verb+' '+what,ch]}
+function histHTML(){return `<div class="phd"><h2>Historique des modifications</h2><button type="button" class="btn" data-act="close">Fermer</button></div>
+ <div class="hist">${M.items.map(h=>{const [t,ch]=histWhat(h);return `<div><small>${esc(dt(h.ts?.toMillis?h.ts.toMillis():typeof h.ts==='number'?h.ts:h.at))}</small><p><b>${esc(histWho(h))}</b> ${esc(t)}</p>${ch.length?`<ul>${ch.map(c=>`<li>${esc(c)}</li>`).join('')}</ul>`:''}</div>`}).join('')||(M.busy?'':'<p class="mute">Aucune modification enregistrée.</p>')}</div>
+ ${M.err?`<p class="err">${esc(M.err)}</p>`:''}${M.busy?'<p class="mute">Chargement…</p>':M.more&&M.items.length?'<button type="button" class="btn" data-act="histmore">Voir plus ancien</button>':''}`}
+
 /* ---------- mode famille ---------- */
 const pwField=(n,l,ac,id)=>`<label>${l}<span class="pwf"><input type="password" name="${n}"${id?` id="${id}"`:''} autocomplete="${ac}"><button type="button" class="pwt" data-act="showpw" aria-label="Afficher le mot de passe">Afficher</button></span></label>`;
-function loginHTML(){return `<div class="phd"><h2>Connexion Admin</h2><button type="button" class="btn" data-act="close">Fermer</button></div><p class="mute" style="margin:0">Entrez le mot de passe familial pour ajouter et modifier des personnes.</p>${pwField('pw','Mot de passe','current-password','pw')}${M.err?`<p class="err">${esc(M.err)}</p>`:''}<div class="foot"><button type="submit" class="btn pri"${M.busy?' disabled':''}>${M.busy?'Connexion…':'Se connecter'}</button></div>`}
-function pwdHTML(){return `<div class="phd"><h2>${S.isAdmin?'Changer le mot de passe administrateur':'Changer le mot de passe familial'}</h2><button type="button" class="btn" data-act="close">Fermer</button></div><p class="mute" style="margin:0">${S.isAdmin?'Seul votre mot de passe administrateur change ; celui de la famille reste le même.':"Il remplacera l'ancien pour toute la famille."} Au moins 8 caractères.</p><div class="fg">${pwField('p1','Nouveau mot de passe','new-password')}${pwField('p2','Répéter','new-password')}</div>${M.err?`<p class="err">${esc(M.err)}</p>`:''}<div class="foot"><button type="submit" class="btn pri"${M.busy?' disabled':''}>Enregistrer</button></div>`}
+function loginHTML(){return `<div class="phd"><h2>Connexion Admin</h2><button type="button" class="btn" data-act="close">Fermer</button></div>${S.admins.length?`<label>Qui êtes-vous ?<select name="who"><option value="">Administrateur principal</option>${sortedAdmins().map(a=>`<option value="${esc(a.id)}"${M.who===a.id?" selected":""}>${esc(a.name)}</option>`).join("")}</select></label>`:""}<p class="mute" style="margin:0">Entrez votre mot de passe pour ajouter et modifier des personnes.</p>${pwField('pw','Mot de passe','current-password','pw')}${M.err?`<p class="err">${esc(M.err)}</p>`:''}<div class="foot"><button type="submit" class="btn pri"${M.busy?' disabled':''}>${M.busy?'Connexion…':'Se connecter'}</button></div>`}
+function pwdHTML(){return `<div class="phd"><h2>Changer mon mot de passe</h2><button type="button" class="btn" data-act="close">Fermer</button></div><p class="mute" style="margin:0">Seul votre mot de passe change. Au moins 8 caractères.</p><div class="fg">${pwField('p1','Nouveau mot de passe','new-password')}${pwField('p2','Répéter','new-password')}</div>${M.err?`<p class="err">${esc(M.err)}</p>`:''}<div class="foot"><button type="submit" class="btn pri"${M.busy?' disabled':''}>Enregistrer</button></div>`}
 async function doLogin(){collect();M.busy=true;M.err='';renderModal();
- try{try{await auth.signInWithEmailAndPassword(FAMILY_EMAIL,M.pw||'')}catch(e1){if(e1.code==='auth/too-many-requests')throw e1;await auth.signInWithEmailAndPassword(ADMIN_EMAIL,M.pw||'')}closeModal()}catch(e){M.busy=false;M.err=e.code==='auth/too-many-requests'?'Trop d\'essais : réessayez dans quelques minutes.':'Mot de passe incorrect.';M.pw='';renderModal();$('#pw')?.focus()}}
+ try{const adm=S.admins.find(x=>x.id===M.who);try{localStorage.setItem(UK+'-who',adm?adm.id:'')}catch(e){}
+  if(adm)await auth.signInWithEmailAndPassword(adm.email,M.pw||'');else await auth.signInWithEmailAndPassword(ADMIN_EMAIL,M.pw||'');closeModal()}catch(e){M.busy=false;M.err=e.code==='auth/too-many-requests'?'Trop d\'essais : réessayez dans quelques minutes.':'Mot de passe incorrect.';M.pw='';renderModal();$('#pw')?.focus()}}
 async function doPwd(){collect();if((M.p1||'').length<8){M.err='Au moins 8 caractères.';return renderModal()}if(M.p1!==M.p2){M.err='Les deux mots de passe sont différents.';return renderModal()}
- M.busy=true;renderModal();try{for(let i=0;;i++){try{if(i)await auth.currentUser.getIdToken(true);await auth.currentUser.updatePassword(M.p1);break}catch(e){if(e.code!=='auth/network-request-failed'||i>=2)throw e;await new Promise(r=>setTimeout(r,1500*(i+1)))}}closeModal();toast('Mot de passe changé. Communiquez-le à la famille.')}catch(e){M.busy=false;M.err=e.code==='auth/requires-recent-login'?'Par sécurité, quittez le mode Admin puis reconnectez-vous avant de changer le mot de passe.':e.code==='auth/network-request-failed'?'Connexion internet impossible pour le moment. Vérifiez le réseau (Wi-Fi ou 4G), puis réessayez. Le mot de passe n\'a pas changé.':'Changement impossible ('+e.code+').';renderModal()}}
+ M.busy=true;renderModal();try{for(let i=0;;i++){try{if(i)await auth.currentUser.getIdToken(true);await auth.currentUser.updatePassword(M.p1);break}catch(e){if(e.code!=='auth/network-request-failed'||i>=2)throw e;await new Promise(r=>setTimeout(r,1500*(i+1)))}}closeModal();toast('Mot de passe changé.')}catch(e){M.busy=false;M.err=e.code==='auth/requires-recent-login'?'Par sécurité, quittez le mode Admin puis reconnectez-vous avant de changer le mot de passe.':e.code==='auth/network-request-failed'?'Connexion internet impossible pour le moment. Vérifiez le réseau (Wi-Fi ou 4G), puis réessayez. Le mot de passe n\'a pas changé.':'Changement impossible ('+e.code+').';renderModal()}}
 
 /* photo choisie : aperçu immédiat, et enregistrement immédiat sur une fiche existante */
 async function setPhoto(blob){if(!M)return;if(M.photoURL)URL.revokeObjectURL(M.photoURL);M.photoFile=blob;M.photoURL=URL.createObjectURL(blob);M.rmPhoto=false;renderModal();
@@ -557,15 +621,17 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');
  if(a==='focus'){S.focus=b.dataset.id;prefs(true);if(S.full)S.zoom=null;render();if(innerWidth<1000&&!S.full)$('#stage')?.scrollIntoView({behavior:'smooth',block:'start'})}
  else if(a==='view'||a==='dir'){S[a]=b.dataset.v;S.zoom=null;prefs(true);if(a==='dir'&&!S.full){S.full=true;history.pushState({full:1},'')}render();if(a==='dir')$('#fsx')?.focus({preventScroll:true})}
  else if(a==='unfull')closeFull();
- else if(a==='zin'||a==='zout'){S.zoom=Math.min(3,Math.max(.2,Math.round(((S.zoom??S.zf)+(a==='zin'?.1:-.1))*10)/10));drawStage()}
- else if(a==='zfit'){S.zoom=null;drawStage()}
+ else if(a==='zin'||a==='zout'){S.zoom=Math.min(3,Math.max(.1,Math.round(((+S.zoom||S.zf)+(a==='zin'?.1:-.1))*10)/10));drawStage()}
+ else if(a==='zfit'){S.zoom='fit';drawStage()}
  else if(a==='pickc'&&M){collect();pickContactPhoto().then(blob=>{if(blob===undefined||!M)return;if(!blob)return toast("Ce contact n'a pas de photo.");setPhoto(blob)}).catch(()=>toast("Impossible d'accéder aux contacts sur cet appareil."))}
  else if(a==='pickd'&&S.canEdit){const id=b.dataset.id;pickContactPhoto().then(async blob=>{if(blob===undefined)return;if(!blob)return toast("Ce contact n'a pas de photo.");const p=P(id);if(!p)return;try{const ph=await preparePhoto(blob);await put('people',id,{...p,...ph});toast('Photo ajoutée.')}catch(e){toast("La photo n'a pas pu être enregistrée.")}}).catch(()=>toast("Impossible d'accéder aux contacts sur cet appareil."))}
  else if(a==='showpw'){const inp=b.parentElement.querySelector('input'),show=inp.type==='password';inp.type=show?'text':'password';b.textContent=show?'Masquer':'Afficher';b.setAttribute('aria-label',show?'Masquer le mot de passe':'Afficher le mot de passe');inp.focus()}
- else if(a==='login'){M={type:'login',err:''};renderModal();$('#pw')?.focus()}
+ else if(a==='login'){let who='';try{who=localStorage.getItem(UK+'-who')||''}catch(e){}M={type:'login',err:'',who};renderModal();$('#pw')?.focus()}
  else if(a==='logout')auth.signOut();
  else if(a==='pwd'){M={type:'pwd',err:''};renderModal()}
  else if(a==='export'&&S.isAdmin)exportBackup();
+ else if(a==='admins'&&S.isAdmin){M={type:'adm',person:'',pw:newPw(),err:'',done:null};renderModal()}
+ else if(a==='hist'&&S.isAdmin)openHist();
  else if(a==='import'&&S.isAdmin){const i=document.createElement('input');i.type='file';i.accept='.json,application/json';i.onchange=()=>{if(i.files[0])readBackup(i.files[0])};i.click()}
  else if(!S.canEdit&&['add','newtree','edit'].includes(a))return;
  else if(a==='add')openWizard();
@@ -574,6 +640,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');
  else if(a==='close')closeModal();
  else if(M){collect();
   if(a==='prev'){M.step--;M.err=''}
+  else if(M.type==='adm'||M.type==='hist'){if(!M.busy)adminAct(a,b.dataset.id);return}
   else if(a==='addch')M.ch.push(newChild());
   else if(a==='rmch')M.ch.splice(+i,1);
   else if(a==='addsb')M.sb.push({sel:'new',first:'',last:M.person.last||'',sex:'',birth:'',death:'',via:'both'});
@@ -585,7 +652,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');
   else if(a==='rmphoto'){M.rmPhoto=true;if(M.photoURL)URL.revokeObjectURL(M.photoURL);M.photoURL='';M.photoFile=null}
   else if(a==='delp'){if(M.confirmDel)return deletePerson();M.confirmDel=true}
   renderModal()}});
-document.addEventListener('submit',e=>{e.preventDefault();if(!M||M.busy)return;if(M.type==='wiz')wizNext();else if(M.type==='login')doLogin();else if(M.type==='pwd')doPwd();else if(M.type==='imp')importBackup();else saveFiche()});
+document.addEventListener('submit',e=>{e.preventDefault();if(!M||M.busy)return;if(M.type==='wiz')wizNext();else if(M.type==='login')doLogin();else if(M.type==='pwd')doPwd();else if(M.type==='imp')importBackup();else if(M.type==='adm')grantAdmin();else if(M.type==='fiche')saveFiche()});
 document.addEventListener('change',e=>{const t=e.target;
  if(t.id==='treeSel'){S.tree=t.value;S.focus=null;S.q='';S.zoom=null;render();prefs(true);return}
  if(t.id==='depthSel'){S.depth=+t.value;S.zoom=null;render();$('#depthSel')?.focus({preventScroll:true});return}
@@ -617,7 +684,8 @@ let rz,lw=innerWidth;addEventListener('resize',()=>{if(innerWidth===lw)return;lw
 async function boot(){prefs(false);render();
  if(!window.firebase){$('#main').innerHTML='<p class="err">Impossible de charger l\'application. Vérifiez votre connexion internet puis rechargez la page.</p>';return}
  firebase.initializeApp(CFG);db=firebase.firestore();auth=firebase.auth();
- auth.onAuthStateChanged(u=>{S.isAdmin=!!u&&u.email===ADMIN_EMAIL;S.canEdit=S.isAdmin||(!!u&&u.email===FAMILY_EMAIL);if(!S.canEdit&&M&&M.type!=='login')closeModal();render()});
+ auth.onAuthStateChanged(updateRole);
+ db.collection('admins').onSnapshot(s=>{S.admins=s.docs.map(d=>({...d.data(),id:d.id}));updateRole();if(M?.type==='adm'&&!M.busy){collect();renderModal()}},()=>{});
  let got=0;const t=setTimeout(()=>{if(!S.ready){S.ready=true;render();toast('Les données ne répondent pas encore ; elles apparaîtront dès que possible.')}},10000);
  ['trees','people','unions'].forEach((k,i)=>db.collection(k).onSnapshot(s=>{S[k]=s.docs.map(d=>({...d.data(),id:d.id}));got|=1<<i;if(got===7&&!S.ready){S.ready=true;clearTimeout(t)}if(S.ready)render()},e=>{clearTimeout(t);S.ready=true;render();toast('Connexion aux données interrompue ('+e.code+'). Rechargez la page.')}));}
 boot();
