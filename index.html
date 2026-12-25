@@ -169,8 +169,40 @@ const CFG={apiKey:'AIzaSyD1-yyYkyghH9jj1-1PYKG_p9-yG2JSueY',authDomain:'genealog
 const LOGO=`<svg width="34" height="34" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" style="fill:color-mix(in srgb,var(--barink) 8%,transparent)"/><path d="M16 10v5M9 21v-3h14v3M16 15v3" style="stroke:var(--gold)" stroke-width="2" fill="none"/><circle cx="16" cy="8.5" r="3.2" style="fill:var(--gold)"/><circle cx="9" cy="23" r="3.2" style="fill:var(--barink)"/><circle cx="23" cy="23" r="3.2" style="fill:var(--barink)"/></svg>`;
 
 /* ---------- stockage ---------- */
-async function put(c,id,data){const d={...data};delete d.id;await db.collection(c).doc(id).set(d)}
-async function del(c,id){await db.collection(c).doc(id).delete()}
+/* chaque écriture est accompagnée, dans le même lot atomique, d'une entrée d'historique (version avant / après) */
+const cur=(c,id)=>{const o=(S[c]||[]).find(x=>x.id===id);if(!o)return null;const d={...o};delete d.id;return d};
+async function logged(c,id,after){const ref=db.collection(c).doc(id),before=cur(c,id),b=db.batch();
+ const h={at:Date.now(),by:auth.currentUser?.email||'',coll:c,doc:id,op:after?'set':'delete',before,after};
+ if(before&&after&&before.photoData&&before.photoData===after.photoData){h.before={...before};delete h.before.photoData;h.samePhoto=true}
+ if(after)b.set(ref,after);else b.delete(ref);b.set(db.collection('history').doc(),h);await b.commit()}
+async function put(c,id,data){const d={...data};delete d.id;await logged(c,id,d)}
+async function del(c,id){await logged(c,id,null)}
+
+/* ---------- sauvegarde complète (export / import JSON) ---------- */
+const COLLS=['trees','people','unions','history'];
+async function exportBackup(){toast('Préparation de la sauvegarde…');
+ try{const out={app:'genealogie',version:1,exported:new Date().toISOString()};
+  for(const c of COLLS){const s=await db.collection(c).get();out[c]=s.docs.map(d=>({...d.data(),id:d.id}))}
+  const a=document.createElement('a'),u=URL.createObjectURL(new Blob([JSON.stringify(out)],{type:'application/json'}));
+  a.href=u;a.download='genealogie-sauvegarde-'+out.exported.slice(0,10)+'.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),5000);
+  toast(`Sauvegarde téléchargée : ${out.people.length} personnes, ${out.unions.length} unions, ${out.history.length} modifications dans l'historique.`)}
+ catch(e){toast('Sauvegarde impossible ('+(e?.code||'erreur')+').')}}
+async function readBackup(file){try{const o=JSON.parse(await file.text());if(o?.app!=='genealogie'||!['trees','people','unions'].every(c=>Array.isArray(o[c])))throw 0;o.history=Array.isArray(o.history)?o.history:[];M={type:'imp',data:o,name:file.name,err:''};renderModal()}
+ catch(e){toast("Ce fichier n'est pas une sauvegarde de l'application Généalogie.")}}
+function impHTML(){const o=M.data,n=c=>o[c].length;return `<div class="phd"><h2>Importer une sauvegarde</h2><button type="button" class="btn" data-act="close">Fermer</button></div>
+ <p style="margin:0">Fichier : <b>${esc(M.name)}</b>${o.exported?' · créé le '+esc(new Date(o.exported).toLocaleString('fr-FR')):''}</p>
+ <ul class="recap"><li>${n('trees')} arbre(s)</li><li>${n('people')} personne(s)</li><li>${n('unions')} union(s)</li><li>${n('history')} entrée(s) d'historique</li></ul>
+ <p class="mute" style="margin:0">Les fiches de la sauvegarde remplacent celles qui ont le même identifiant ; les fiches qui n'existent que dans la base actuelle sont conservées.</p>
+ ${M.prog?`<p style="margin:0">${esc(M.prog)}</p>`:''}${M.err?`<p class="err">${esc(M.err)}</p>`:''}
+ <div class="foot"><span class="sp"></span><button type="button" class="btn" data-act="close">Annuler</button><button type="submit" class="btn pri"${M.busy?' disabled':''}>${M.busy?'Import en cours…':'Importer'}</button></div>`}
+async function importBackup(){const o=M.data;M.busy=true;M.err='';renderModal();
+ const items=[];for(const c of COLLS)for(const x of o[c]){if(!x||typeof x.id!=='string'||!x.id||x.id.includes('/'))continue;const d={...x};delete d.id;items.push([c,x.id,d])}
+ try{let b=db.batch(),ops=0,size=0,done=0;
+  const flush=async()=>{if(!ops)return;await b.commit();done+=ops;M.prog=`${done} / ${items.length} éléments importés…`;renderModal();b=db.batch();ops=0;size=0};
+  for(const [c,id,d] of items){const sz=JSON.stringify(d).length;if(ops>=400||size+sz>4e6)await flush();b.set(db.collection(c).doc(id),d);ops++;size+=sz}
+  b.set(db.collection('history').doc(),{at:Date.now(),by:auth.currentUser?.email||'',coll:'*',doc:'',op:'import',file:M.name,count:items.length});ops++;await flush();
+  closeModal();toast(`Import terminé : ${items.length} éléments.`)}
+ catch(e){M.busy=false;M.err='Import interrompu ('+(e?.code||'erreur')+'). Les éléments déjà importés sont enregistrés ; vous pouvez relancer l\'import sans risque.';renderModal()}}
 function prefs(save){try{if(save)localStorage.setItem(UK,JSON.stringify({tree:S.tree,focus:S.focus,view:S.view}));else{const p=JSON.parse(localStorage.getItem(UK)||'{}');S.tree=p.tree||null;S.focus=p.focus||null;S.view=p.view==='fan'?'fan':'tree'}}catch(e){}}
 let tt;function toast(m){const t=$('#toast');t.textContent=m;t.hidden=false;clearTimeout(tt);tt=setTimeout(()=>t.hidden=true,5000)}
 
@@ -185,18 +217,21 @@ function ageText(p){const b=parseD(p.birth);if(!b)return '';let e;if(p.death){e=
  let a,txt;if(b.m&&e.m){a=e.y-b.y-((e.m<b.m||(e.m===b.m&&e.d<b.d))?1:0);if(a<0)return '';txt=a+' an'+(a>1?'s':'')}
  else{const hi=e.y-b.y,lo=hi-1;if(hi<0)return '';a=hi;txt=lo<0?hi+' an'+(hi>1?'s':''):lo+' ou '+hi+' ans'}
  if(!p.death&&a>110)return '';return txt}
-const childrenOf=p=>S.people.filter(c=>(c.parents||[]).includes(p.id)).sort((a,b)=>(yr(a.birth)||'9999').localeCompare(yr(b.birth)||'9999'));
+/* parents d'une personne ; si un seul est enregistré et qu'il n'a qu'une union, l'enfant est rattaché au couple
+   (sauf « solo » : on a précisé qu'il n'est pas de ce couple) */
+function parentsOf(c){const ps=c?.parents||[];if(ps.length!==1||c.solo)return ps;const p=P(ps[0]);if(!p)return ps;const us=unionsOf(p);if(us.length!==1)return ps;const s=spouse(us[0],p);return s!==c.id&&P(s)?[p.id,s]:ps}
+const childrenOf=p=>S.people.filter(c=>parentsOf(c).includes(p.id)).sort((a,b)=>(yr(a.birth)||'9999').localeCompare(yr(b.birth)||'9999'));
 const unionsOf=p=>S.unions.filter(u=>u.a===p.id||u.b===p.id).sort((a,b)=>(yr(a.married)||'9999').localeCompare(yr(b.married)||'9999'));
-const siblingsOf=f=>S.people.filter(s=>s.id!==f.id&&(s.parents||[]).some(x=>(f.parents||[]).includes(x))).sort((a,b)=>(yr(a.birth)||'9999').localeCompare(yr(b.birth)||'9999'));
+const siblingsOf=f=>S.people.filter(s=>s.id!==f.id&&parentsOf(s).some(x=>parentsOf(f).includes(x))).sort((a,b)=>(yr(a.birth)||'9999').localeCompare(yr(b.birth)||'9999'));
 const spouse=(u,p)=>u.a===p.id?u.b:u.a;
 const g=(p,m,f)=>p&&p.sex==='F'?f:m;
 const sx=p=>p&&p.sex==='M'?'M':p&&p.sex==='F'?'F':'n';
 const photoSrc=p=>p&&/^data:image\/(jpeg|png|webp);base64,/.test(p.photoData||'')?p.photoData:'';
 const initials=p=>p?((p.first||'')[0]||'')+((p.last||'')[0]||''):'?';
-const pdoc=(o,tree,parents)=>({tree,first:(o.first||'').trim(),last:(o.last||'').trim(),sex:o.sex||'',birth:(o.birth||'').trim(),birthPlace:(o.birthPlace||'').trim(),death:(o.death||'').trim(),deathPlace:(o.deathPlace||'').trim(),notes:(o.notes||'').trim(),parents:parents||[]});
-async function setParents(id,arr){const c=P(id);if(c)await put('people',id,{...c,parents:arr})}
+const pdoc=(o,tree,parents)=>({tree,first:(o.first||'').trim(),last:(o.last||'').trim(),sex:o.sex||'',birth:(o.birth||'').trim(),birthPlace:(o.birthPlace||'').trim(),death:(o.death||'').trim(),deathPlace:(o.deathPlace||'').trim(),notes:(o.notes||'').trim(),parents:parents||[],solo:!!o.solo&&parents?.length===1});
+async function setParents(id,arr,solo){const c=P(id);if(c)await put('people',id,{...c,parents:arr,solo:!!solo&&arr.length===1})}
 const sameSet=(a,b)=>a.length===b.length&&a.every(x=>b.includes(x));
-function orderedParents(p){const ps=(p?.parents||[]).map(P).filter(Boolean);let fa=ps.find(x=>x.sex==='M')||null,mo=ps.find(x=>x.sex==='F'&&x!==fa)||null;for(const x of ps){if(x===fa||x===mo)continue;if(!fa)fa=x;else if(!mo)mo=x}return [fa,mo]}
+function orderedParents(p){const ps=parentsOf(p).map(P).filter(Boolean);let fa=ps.find(x=>x.sex==='M')||null,mo=ps.find(x=>x.sex==='F'&&x!==fa)||null;for(const x of ps){if(x===fa||x===mo)continue;if(!fa)fa=x;else if(!mo)mo=x}return [fa,mo]}
 function ancestors(f,n){const A=[[f]];for(let k=1;k<=n;k++){A[k]=[];for(let j=0;j<2**k;j++){const c=A[k-1][j>>1];A[k][j]=c?orderedParents(c)[j&1]:null}}return A}
 
 /* ---------- rendu principal ---------- */
@@ -206,7 +241,7 @@ const chip=p=>`<button class="chip" data-act="focus" data-id="${esc(p.id)}">${av
 function render(){
  if(S.ready){if(!S.trees.find(t=>t.id===S.tree))S.tree=S.trees[0]?.id||null;const f=P(S.focus);if(!f||f.tree!==S.tree)S.focus=treePeople(S.tree)[0]?.id||null}
  const tr=[...S.trees].sort((a,b)=>(a.created||0)-(b.created||0)),ed=S.canEdit;
- $('#hd').innerHTML=`<p class="logo">${LOGO}<span><b>BIG</b> Généalogie</span></p>${tr.length?`<select id="treeSel" aria-label="Arbre affiché">${tr.map(t=>`<option value="${esc(t.id)}"${t.id===S.tree?' selected':''}>${esc(t.name)}</option>`).join('')}</select>`:''}${ed?`<div class="acts">${tr.length?'<button class="btn pri" data-act="add">+ Ajouter</button>':''}<details class="menu"><summary class="btn ghostb">Admin ▾</summary><div class="pop"><button data-act="newtree">Créer un nouvel arbre</button><button data-act="pwd">${S.isAdmin?'Changer mon mot de passe':'Changer le mot de passe'}</button><button data-act="logout">Quitter le mode Admin</button></div></details></div>`:'<button class="btn ghostb" data-act="login">Connexion Admin</button>'}`;
+ $('#hd').innerHTML=`<p class="logo">${LOGO}<span><b>BIG</b> Généalogie</span></p>${tr.length?`<select id="treeSel" aria-label="Arbre affiché">${tr.map(t=>`<option value="${esc(t.id)}"${t.id===S.tree?' selected':''}>${esc(t.name)}</option>`).join('')}</select>`:''}${ed?`<div class="acts">${tr.length?'<button class="btn pri" data-act="add">+ Ajouter</button>':''}<details class="menu"><summary class="btn ghostb">Admin ▾</summary><div class="pop"><button data-act="newtree">Créer un nouvel arbre</button>${S.isAdmin?'<button data-act="export">Télécharger une sauvegarde</button><button data-act="import">Importer une sauvegarde</button>':''}<button data-act="pwd">${S.isAdmin?'Changer mon mot de passe':'Changer le mot de passe'}</button><button data-act="logout">Quitter le mode Admin</button></div></details></div>`:'<button class="btn ghostb" data-act="login">Connexion Admin</button>'}`;
  const m=$('#main');
  if(!S.ready){m.innerHTML='<p class="mute">Chargement des arbres…</p>';return}
  if(!S.tree){m.innerHTML=ed?`<div class="empty"><h2>Votre arbre commence ici</h2><p class="mute">Donnez un nom à l'arbre, puis ajoutez une première personne avec ses parents et ses enfants.</p><button class="btn pri" data-act="newtree">Créer mon premier arbre</button></div>`:`<div class="empty"><h2>L'arbre n'est pas encore rempli</h2><p class="mute">Les membres de la famille peuvent l'alimenter avec le mot de passe familial.</p><button class="btn pri" data-act="login">Se connecter</button></div>`;return}
@@ -221,7 +256,7 @@ function renderList(){const el=$('#plist');if(!el)return;const q=S.q.trim().toLo
  el.innerHTML=ps.map(p=>`<button class="prow${p.id===S.focus?' on':''}" data-act="focus" data-id="${esc(p.id)}">${av(p,36)}<span>${esc(fullName(p))}<small>${esc(years(p))||'&nbsp;'}</small></span></button>`).join('')||'<p class="mute" style="padding:0 8px">Aucun résultat</p>'}
 
 function detailHTML(f){
- const par=(f.parents||[]).map(P).filter(Boolean);
+ const par=parentsOf(f).map(P).filter(Boolean);
  const sib=siblingsOf(f);
  const kids=childrenOf(f),un=unionsOf(f);
  const age=ageText(f);
@@ -256,7 +291,7 @@ function treeLayout(f){
   ln(n===0?cx+side*FW/2:inner-side*GU,ly,inner,ly,!!u.divorced);
   if(u.married)labels.push({x:ax,y:ly-9,t:'∞ '+(yr(u.married)||u.married)});
   if(u.divorced)labels.push({x:ax,y:ly+19,t:'div. '+(yr(u.divorced)||u.divorced)});
-  const k=kids.filter(c=>(c.parents||[]).includes(sid));k.forEach(c=>used.add(c.id));if(k.length)groups.push({ax,ay:ly,kids:k})});
+  const k=kids.filter(c=>parentsOf(c).includes(sid));k.forEach(c=>used.add(c.id));if(k.length)groups.push({ax,ay:ly,kids:k})});
  const rest=kids.filter(c=>!used.has(c.id));if(rest.length)groups.push({ax:cx,ay:y0+FH,kids:rest});
  groups.sort((a,b)=>a.ax-b.ax);const y1=y0+FH+GY;let right=-Infinity;
  groups.forEach((gp,gi)=>{const w=gp.kids.length*CW+(gp.kids.length-1)*GX;let left=gp.ax-w/2;if(left<right+GX*2)left=right+GX*2;right=left+w;
@@ -322,7 +357,7 @@ function photoBlock(p){const src=M.photoURL||(M.rmPhoto?'':photoSrc(p));return `
 
 function setPath(o,path,v){const ks=path.split('.');let x=o;for(let i=0;i<ks.length-1;i++){const k=ks[i];if(x[k]==null)x[k]={};x=x[k]}x[ks.at(-1)]=v}
 function collect(){if(!M)return;document.querySelectorAll('#modal [name]').forEach(el=>{if(el.type==='radio'&&!el.checked)return;setPath(M,el.name,el.type==='checkbox'?el.checked:el.value)})}
-function renderModal(){const box=$('#modal');if(!M){box.innerHTML='';return}const ov=box.querySelector('.ov'),st=ov?ov.scrollTop:0;box.innerHTML=`<div class="ov" data-ov="1"><form class="panel" id="mform">${M.type==='wiz'?wizHTML():M.type==='login'?loginHTML():M.type==='pwd'?pwdHTML():ficheHTML()}</form></div>`;box.querySelector('.ov').scrollTop=st}
+function renderModal(){const box=$('#modal');if(!M){box.innerHTML='';return}const ov=box.querySelector('.ov'),st=ov?ov.scrollTop:0;box.innerHTML=`<div class="ov" data-ov="1"><form class="panel" id="mform">${M.type==='wiz'?wizHTML():M.type==='login'?loginHTML():M.type==='pwd'?pwdHTML():M.type==='imp'?impHTML():ficheHTML()}</form></div>`;box.querySelector('.ov').scrollTop=st}
 function closeModal(){if(M?.photoURL)URL.revokeObjectURL(M.photoURL);M=null;renderModal()}
 const emptyPerson=()=>({first:'',last:'',sex:'',birth:'',birthPlace:'',death:'',deathPlace:'',notes:''});
 
@@ -359,9 +394,9 @@ async function saveWizard(){M.busy=true;renderModal();
  }catch(e){M.busy=false;M.err="Enregistrement impossible ("+(e?.code||'erreur')+"). Vous n'avez peut-être pas le droit de modifier cet arbre.";renderModal()}}
 
 /* ---------- fiche ---------- */
-function openFiche(id){const f=P(id);if(!f)return;const kids=childrenOf(f);
- M={type:'fiche',id,person:{...emptyPerson(),...f},par:[0,1].map(i=>({sel:(f.parents||[])[i]||''})),
-  un:unionsOf(f).map(u=>{const sp=spouse(u,f);return {id:u.id,sel:sp,old:sp,married:u.married||'',place:u.place||'',divorced:u.divorced||'',kid:Object.fromEntries(kids.map(c=>[c.id,(c.parents||[]).includes(sp)])),nk:[],rm:false}}),
+function openFiche(id){const f=P(id);if(!f)return;const kids=childrenOf(f),op=orderedParents(f);
+ M={type:'fiche',id,person:{...emptyPerson(),...f},par:[0,1].map(i=>({sel:op[i]?.id||''})),
+  un:unionsOf(f).map(u=>{const sp=spouse(u,f);return {id:u.id,sel:sp,old:sp,married:u.married||'',place:u.place||'',divorced:u.divorced||'',kid:Object.fromEntries(kids.map(c=>[c.id,parentsOf(c).includes(sp)])),nk:[],rm:false}}),
   ch:[],sb:[],photoFile:null,photoURL:'',rmPhoto:false,confirmDel:false,err:''};renderModal()}
 function ficheHTML(){const f=P(M.id);if(!f)return '<p>Cette personne a été supprimée.</p><button type="button" class="btn" data-act="close">Fermer</button>';
  const pool=treePeople(f.tree),kids=childrenOf(f),ex=[f.id],sibs=siblingsOf(f);
@@ -375,7 +410,7 @@ function ficheHTML(){const f=P(M.id);if(!f)return '<p>Cette personne a été sup
  ${photoBlock(f)}${personFields('person',M.person)}
  <div class="sec2"><h3>Parents</h3>${slot('par.0',M.par[0],{label:'Père',pool,exclude:ex})}${slot('par.1',M.par[1],{label:'Mère',pool,exclude:ex})}</div>
  <div class="sec2"><h3>Mariages et unions</h3>${un||'<p class="mute" style="margin:0">Aucune union enregistrée.</p>'}<button type="button" class="btn" data-act="addun" style="justify-self:start">+ Ajouter une union</button></div>
- <div class="sec2"><h3>Autres enfants</h3><p class="mute" style="margin:0">Enfants dont l'autre parent est inconnu.${kids.length?' Enfants actuels : '+esc(kids.map(fullName).join(', '))+'.':''}</p>${M.ch.map((c,i)=>slot('ch.'+i,c,{label:'Enfant',pool,exclude:ex,sex:1,rm:'rmch',i})).join('')}<button type="button" class="btn" data-act="addch" style="justify-self:start">+ Ajouter un enfant</button></div>
+ <div class="sec2"><h3>Autres enfants</h3><p class="mute" style="margin:0">Enfants sans indiquer l'autre parent. S'il n'y a qu'une seule union, ils sont rattachés à ce couple ; décochez-les dans l'union si ce n'est pas le cas.${kids.length?' Enfants actuels : '+esc(kids.map(fullName).join(', '))+'.':''}</p>${M.ch.map((c,i)=>slot('ch.'+i,c,{label:'Enfant',pool,exclude:ex,sex:1,rm:'rmch',i})).join('')}<button type="button" class="btn" data-act="addch" style="justify-self:start">+ Ajouter un enfant</button></div>
  <div class="sec2"><h3>Frères et sœurs</h3><p class="mute" style="margin:0">Ils recevront les mêmes parents que ${esc(fullName(f))}.${sibs.length?' Actuellement : '+esc(sibs.map(fullName).join(', '))+'.':''}${!M.par[0].sel&&!M.par[1].sel?' Indiquez au moins un parent ci-dessus (même sans date) pour pouvoir les relier.':''}</p>${M.sb.map((c,i)=>slot('sb.'+i,c,{label:'Frère ou sœur',pool,exclude:[f.id,...sibs.map(x=>x.id)],sex:1,rm:'rmsb',i})+(M.par[0].sel&&M.par[1].sel?`<label style="margin-top:-6px">Parents en commun<select name="sb.${i}.via"><option value="both"${c.via==='both'?' selected':''}>Même père et même mère</option><option value="0"${c.via==='0'?' selected':''}>Même père seulement</option><option value="1"${c.via==='1'?' selected':''}>Même mère seulement</option></select></label>`:'')).join('')}<button type="button" class="btn" data-act="addsb" style="justify-self:start">+ Ajouter un frère ou une sœur</button></div>
  ${M.err?`<p class="err">${esc(M.err)}</p>`:''}
  <div class="foot"><button type="button" class="btn dan" data-act="delp">${M.confirmDel?'Confirmer la suppression':'Supprimer la personne'}</button><span class="sp"></span><button type="button" class="btn" data-act="close">Annuler</button><button type="submit" class="btn pri"${M.busy?' disabled':''}>${M.busy?'Enregistrement…':'Enregistrer'}</button></div>`}
@@ -384,33 +419,35 @@ async function saveFiche(){collect();const f=P(M.id);if(!f)return closeModal();c
  const wantSb=M.sb.filter(c=>c.sel&&(c.sel!=='new'||(c.first||'').trim()||(c.last||'').trim()));
  if(wantSb.length&&!M.par[0].sel&&!M.par[1].sel){M.err='Pour ajouter un frère ou une sœur, indiquez au moins un parent.';return renderModal()}
  M.busy=true;M.err='';renderModal();
+ const kids0=childrenOf(f).map(c=>[c.id,parentsOf(c)]),par0=parentsOf(f);
  try{const pids=[];for(let i=0;i<2;i++){const id=await resolve(M.par[i],tree,[],i?'F':'M');if(id&&id!==f.id&&!pids.includes(id))pids.push(id)}
   let ph={photoId:f.photoId||'',photoData:f.photoData||''};if(M.rmPhoto)ph={photoId:'',photoData:''};
   if(M.photoFile){try{ph=await preparePhoto(M.photoFile)}catch(e){toast("La photo n'a pas pu être lue (format non pris en charge).")}}
-  await put('people',f.id,{...pdoc(M.person,tree,pids),...ph});
+  const solo=pids.length===1&&(!!f.solo||par0.length===2);
+  await put('people',f.id,{...pdoc({...M.person,solo},tree,pids),...ph});
   if(pids.length===2)await ensureUnion(tree,pids[0],pids[1]);
   const sp=[];
   for(const u of M.un){if(u.rm){if(u.id)await del('unions',u.id);sp.push(null);continue}
    const s=await resolve(u,tree,[]);sp.push(s&&s!==f.id?s:null);
    if(sp.at(-1))await put('unions',u.id||uid('u'),{tree,a:f.id,b:sp.at(-1),married:(u.married||'').trim(),place:(u.place||'').trim(),divorced:(u.divorced||'').trim()});else if(u.id)await del('unions',u.id)}
   const olds=new Set(M.un.filter(u=>!u.rm).map(u=>u.old).filter(Boolean));
-  for(const c of childrenOf(f)){let target=null;M.un.forEach((u,i)=>{if(sp[i]&&u.kid?.[c.id])target=sp[i]});
-   const cur=c.parents||[],others=cur.filter(x=>x!==f.id);let np=null;
-   if(target)np=[f.id,target];else if(others.some(o=>olds.has(o)||sp.includes(o)))np=[f.id,...others.filter(o=>!olds.has(o)&&!sp.includes(o))];
-   if(np&&!sameSet(np,cur))await setParents(c.id,np)}
+  for(const [cid,eff] of kids0){const c=P(cid);if(!c)continue;let target=null;M.un.forEach((u,i)=>{if(sp[i]&&u.kid?.[c.id])target=sp[i]});
+   const cur=c.parents||[],others=eff.filter(x=>x!==f.id),off=M.un.some((u,i)=>sp[i]&&u.kid?.[c.id]===false);let np=null;
+   if(target)np=[f.id,target];else if(others.some(o=>olds.has(o)||sp.includes(o)))np=cur.includes(f.id)?[f.id,...others.filter(o=>!olds.has(o)&&!sp.includes(o))]:cur;else if(off&&cur.length===1)np=cur;
+   if(np&&(!sameSet(np,cur)||(np.length===1&&!c.solo)))await setParents(c.id,np,true)}
   for(let i=0;i<M.un.length;i++){if(!sp[i])continue;for(const c of M.un[i].nk){if(c.sel==='new')await resolve(c,tree,[f.id,sp[i]]);else if(P(c.sel))await setParents(c.sel,[f.id,sp[i]])}}
   for(const c of M.ch){if(c.sel==='new')await resolve(c,tree,[f.id]);else if(c.sel&&P(c.sel)){const np=[...(P(c.sel).parents||[])];if(!np.includes(f.id)&&np.length<2){np.push(f.id);await setParents(c.sel,np)}else if(!np.includes(f.id))toast(fullName(P(c.sel))+' a déjà deux parents : lien non ajouté.')}}
-  for(const c of wantSb){let np=pids;
-   if(pids.length===2&&(c.via==='0'||c.via==='1'))np=[pids[+c.via]]
+  for(const c of wantSb){let np=pids,so=solo;
+   if(pids.length===2&&(c.via==='0'||c.via==='1')){np=[pids[+c.via]];so=true}
    if(!np.length)continue;
-   if(c.sel==='new'){await resolve(c,tree,np);continue}
+   if(c.sel==='new'){await resolve({...c,solo:so},tree,np);continue}
    const o=P(c.sel);if(!o||o.id===f.id)continue;const cur=o.parents||[];
-   if(cur.every(x=>np.includes(x))){if(!sameSet(np,cur))await setParents(o.id,np)}
+   if(cur.every(x=>np.includes(x))){if(!sameSet(np,cur)||(so&&!o.solo))await setParents(o.id,np,so)}
    else{const m=[...new Set([...cur,...np])];if(m.length<=2)await setParents(o.id,m);else toast(fullName(o)+' a déjà deux autres parents : lien non ajouté.')}}
   closeModal();render()
  }catch(e){M.busy=false;M.err="Enregistrement impossible ("+(e?.code||'erreur')+").";renderModal()}}
-async function deletePerson(){const f=P(M.id);if(!f)return closeModal();const us=unionsOf(f),ks=childrenOf(f).map(c=>[c.id,(c.parents||[]).filter(x=>x!==f.id)]);
- try{for(const u of us)await del('unions',u.id);for(const [id,np] of ks)await setParents(id,np);await del('people',f.id);if(S.focus===f.id)S.focus=(f.parents||[])[0]||null;closeModal();render()}catch(e){M.err='Suppression impossible ('+(e?.code||'erreur')+').';renderModal()}}
+async function deletePerson(){const f=P(M.id);if(!f)return closeModal();const us=unionsOf(f),ks=S.people.filter(c=>(c.parents||[]).includes(f.id)).map(c=>[c.id,(c.parents||[]).filter(x=>x!==f.id)]);
+ try{for(const u of us)await del('unions',u.id);for(const [id,np] of ks)await setParents(id,np,true);await del('people',f.id);if(S.focus===f.id)S.focus=(f.parents||[])[0]||null;closeModal();render()}catch(e){M.err='Suppression impossible ('+(e?.code||'erreur')+').';renderModal()}}
 
 /* ---------- mode famille ---------- */
 const pwField=(n,l,ac,id)=>`<label>${l}<span class="pwf"><input type="password" name="${n}"${id?` id="${id}"`:''} autocomplete="${ac}"><button type="button" class="pwt" data-act="showpw" aria-label="Afficher le mot de passe">Afficher</button></span></label>`;
@@ -441,6 +478,8 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');
  else if(a==='login'){M={type:'login',err:''};renderModal();$('#pw')?.focus()}
  else if(a==='logout')auth.signOut();
  else if(a==='pwd'){M={type:'pwd',err:''};renderModal()}
+ else if(a==='export'&&S.isAdmin)exportBackup();
+ else if(a==='import'&&S.isAdmin){const i=document.createElement('input');i.type='file';i.accept='.json,application/json';i.onchange=()=>{if(i.files[0])readBackup(i.files[0])};i.click()}
  else if(!S.canEdit&&['add','newtree','edit'].includes(a))return;
  else if(a==='add')openWizard();
  else if(a==='newtree')openWizard(true);
@@ -452,14 +491,14 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');
   else if(a==='rmch')M.ch.splice(+i,1);
   else if(a==='addsb')M.sb.push({sel:'new',first:'',last:M.person.last||'',sex:'',birth:'',death:'',via:'both'});
   else if(a==='rmsb')M.sb.splice(+i,1);
-  else if(a==='addun')M.un.push({id:null,sel:'',old:null,married:'',place:'',divorced:'',kid:{},nk:[],rm:false});
+  else if(a==='addun'){const f=P(M.id),first=!M.un.length;M.un.push({id:null,sel:'',old:null,married:'',place:'',divorced:'',kid:Object.fromEntries(childrenOf(f).map(c=>[c.id,first&&!c.solo&&parentsOf(c).length===1])),nk:[],rm:false})}
   else if(a==='rmun'){const u=M.un[+i];if(!u.id)M.un.splice(+i,1);else u.rm=!u.rm}
   else if(a==='addnk')M.un[+i].nk.push({sel:'new',first:'',last:M.person.last||'',sex:'',birth:'',death:''});
   else if(a==='rmnk'){const [x,y]=i.split('.');M.un[+x].nk.splice(+y,1)}
   else if(a==='rmphoto'){M.rmPhoto=true;if(M.photoURL)URL.revokeObjectURL(M.photoURL);M.photoURL='';M.photoFile=null}
   else if(a==='delp'){if(M.confirmDel)return deletePerson();M.confirmDel=true}
   renderModal()}});
-document.addEventListener('submit',e=>{e.preventDefault();if(!M||M.busy)return;if(M.type==='wiz')wizNext();else if(M.type==='login')doLogin();else if(M.type==='pwd')doPwd();else saveFiche()});
+document.addEventListener('submit',e=>{e.preventDefault();if(!M||M.busy)return;if(M.type==='wiz')wizNext();else if(M.type==='login')doLogin();else if(M.type==='pwd')doPwd();else if(M.type==='imp')importBackup();else saveFiche()});
 document.addEventListener('change',e=>{const t=e.target;
  if(t.id==='treeSel'){S.tree=t.value;S.focus=null;S.q='';S.zoom=null;render();prefs(true);return}
  if(!M)return;
