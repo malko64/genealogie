@@ -52,6 +52,11 @@ h3{font:700 15px/1.3 'Plus Jakarta Sans',Inter,sans-serif;margin:0}
 .side{grid-area:side;display:grid;gap:16px}
 @media(min-width:1000px){.side{position:sticky;top:84px}}
 .main-col{grid-area:stage;display:grid;gap:10px}
+/* plein écran (Ancêtres / Descendants) */
+.main-col.full{position:fixed;inset:0;z-index:8;background:var(--bg);grid-template-rows:auto auto minmax(0,1fr);grid-template-columns:minmax(0,1fr);padding:calc(10px + env(safe-area-inset-top,0px)) calc(10px + env(safe-area-inset-right,0px)) calc(10px + env(safe-area-inset-bottom,0px)) calc(10px + env(safe-area-inset-left,0px))}
+.main-col.full .board{max-height:none;min-height:0;display:grid;grid-template-columns:minmax(0,1fr);align-content:safe center;overscroll-behavior:contain}
+.main-col.full .dinfo{font-weight:600;color:var(--ink)}
+body.fs{overflow:hidden}
 .cardx{background:var(--surface);border:1px solid var(--line);border-radius:20px;padding:20px}
 .tools{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
 .seg{display:inline-flex;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:3px}
@@ -159,7 +164,7 @@ const $=s=>document.querySelector(s);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const uid=p=>p+Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 const DP='jj/mm/aaaa ou aaaa';
-const S={trees:[],people:[],unions:[],tree:null,focus:null,q:'',ready:false,canEdit:false,view:'tree',dir:'asc',zoom:null,zf:1};
+const S={trees:[],people:[],unions:[],tree:null,focus:null,q:'',ready:false,canEdit:false,view:'tree',dir:'asc',full:false,zoom:null,zf:1};
 let db=null,auth=null,M=null;
 const UK='genealogie-ui';
 const FAMILY_EMAIL='famille@genealogie-lh7m3.app',ADMIN_EMAIL='admin@genealogie-lh7m3.app';
@@ -244,13 +249,13 @@ function render(){
  if(S.ready){if(!S.trees.find(t=>t.id===S.tree))S.tree=S.trees[0]?.id||null;const f=P(S.focus);if(!f||f.tree!==S.tree)S.focus=treePeople(S.tree)[0]?.id||null}
  const tr=[...S.trees].sort((a,b)=>(a.created||0)-(b.created||0)),ed=S.canEdit;
  $('#hd').innerHTML=`<p class="logo">${LOGO}<span><b>BIG</b> Généalogie</span></p>${tr.length?`<select id="treeSel" aria-label="Arbre affiché">${tr.map(t=>`<option value="${esc(t.id)}"${t.id===S.tree?' selected':''}>${esc(t.name)}</option>`).join('')}</select>`:''}${ed?`<div class="acts">${tr.length?'<button class="btn pri" data-act="add">+ Ajouter</button>':''}<details class="menu"><summary class="btn ghostb">Admin ▾</summary><div class="pop"><button data-act="newtree">Créer un nouvel arbre</button>${S.isAdmin?'<button data-act="export">Télécharger une sauvegarde</button><button data-act="import">Importer une sauvegarde</button>':''}<button data-act="pwd">${S.isAdmin?'Changer mon mot de passe':'Changer le mot de passe'}</button><button data-act="logout">Quitter le mode Admin</button></div></details></div>`:'<button class="btn ghostb" data-act="login">Connexion Admin</button>'}`;
- const m=$('#main');
+ const m=$('#main');document.body.classList.toggle('fs',S.full&&S.ready&&!!P(S.focus));
  if(!S.ready){m.innerHTML='<p class="mute">Chargement des arbres…</p>';return}
  if(!S.tree){m.innerHTML=ed?`<div class="empty"><h2>Votre arbre commence ici</h2><p class="mute">Donnez un nom à l'arbre, puis ajoutez une première personne avec ses parents et ses enfants.</p><button class="btn pri" data-act="newtree">Créer mon premier arbre</button></div>`:`<div class="empty"><h2>L'arbre n'est pas encore rempli</h2><p class="mute">Les membres de la famille peuvent l'alimenter avec le mot de passe familial.</p><button class="btn pri" data-act="login">Se connecter</button></div>`;return}
  const f=P(S.focus);
  if(!f){m.innerHTML=`<div class="empty"><h2>Cet arbre est vide</h2>${ed?'<button class="btn pri" data-act="add">Ajouter la première personne</button>':''}</div>`;return}
  const n=treePeople(S.tree).length;
- m.innerHTML=`<section class="main-col"><div class="tools"><div class="seg" role="tablist"><button data-act="view" data-v="tree" class="${S.view==='tree'?'on':''}">Arbre</button><button data-act="view" data-v="fan" class="${S.view==='fan'?'on':''}">Éventail</button></div><div class="seg" role="tablist"><button data-act="dir" data-v="asc" class="${S.dir==='asc'?'on':''}">Ancêtres</button><button data-act="dir" data-v="desc" class="${S.dir==='desc'?'on':''}">Descendants</button></div>${S.view==='tree'||S.dir==='desc'?`<div class="zoom"><button data-act="zout" aria-label="Dézoomer">−</button><span class="zl" id="zl"></span><button data-act="zin" aria-label="Zoomer">+</button><button data-act="zfit" class="btn" style="width:auto;font-size:13px;min-height:38px">Ajuster</button></div>`:`<span class="mute">${n} personne${n>1?'s':''} dans l'arbre</span>`}</div>${S.dir==='desc'?`<p class="mute dinfo">${esc(descInfo(f))}</p>`:''}<div class="board" id="stage"></div></section>
+ m.innerHTML=`<section class="main-col${S.full?' full':''}"><div class="tools"><div class="seg" role="tablist"><button data-act="view" data-v="tree" class="${S.view==='tree'?'on':''}">Arbre</button><button data-act="view" data-v="fan" class="${S.view==='fan'?'on':''}">Éventail</button></div><div class="seg" role="tablist"><button data-act="dir" data-v="asc" class="${S.dir==='asc'?'on':''}">Ancêtres</button><button data-act="dir" data-v="desc" class="${S.dir==='desc'?'on':''}">Descendants</button></div>${S.view==='tree'||S.dir==='desc'?`<div class="zoom"><button data-act="zout" aria-label="Dézoomer">−</button><span class="zl" id="zl"></span><button data-act="zin" aria-label="Zoomer">+</button><button data-act="zfit" class="btn" style="width:auto;font-size:13px;min-height:38px">Ajuster</button></div>`:`<span class="mute">${n} personne${n>1?'s':''} dans l'arbre</span>`}${S.full?'<button class="btn pri" id="fsx" data-act="unfull">✕ Fermer</button>':''}</div>${S.dir==='desc'||S.full?`<p class="mute dinfo">${esc(S.dir==='desc'?descInfo(f):'Ancêtres de '+fullName(f))}</p>`:''}<div class="board" id="stage"></div></section>
  <aside class="side"><div class="cardx det">${detailHTML(f)}</div><div class="cardx"><h3>Toutes les personnes · ${n}</h3><input id="q" type="search" placeholder="Rechercher un nom" value="${esc(S.q)}" aria-label="Rechercher"><div class="plist" id="plist"></div></div></aside>`;
  renderList();drawStage();
 }
@@ -393,13 +398,13 @@ function descFan(f){const root=descTree(f),T=112,fs=12.5,rings=[];if(!root.kids.
  return {W,H,html:z=>`<svg class="fan" viewBox="0 0 ${W} ${H}" style="width:${W*z}px;height:${H*z}px;margin:0 auto" role="img" aria-label="Éventail des descendants de ${esc(fullName(f))}">${out}${fanCenter(f,cx,cy,r0,1)}</svg><div class="legend"><span><i style="background:color-mix(in srgb,var(--M) 35%,var(--surface))"></i>Hommes</span><span><i style="background:color-mix(in srgb,var(--F) 35%,var(--surface))"></i>Femmes</span><span>∞ conjoint</span></div>`}}
 function drawDesc(st,f){st.style.overflow='';const fan=S.view==='fan'?descFan(f):null,zl=$('#zl');
  if(S.view==='fan'&&!fan){st.innerHTML=`<div class="empty"><p class="mute">Aucun descendant enregistré pour ${esc(fullName(f))}.</p></div>`;return}
- const L=fan?null:descLayout(f),w=fan?fan.W:L.TW,z=S.zoom??Math.min(1,Math.max(.45,(st.clientWidth-16)/w));S.zf=z;
+ const L=fan?null:descLayout(f),w=fan?fan.W:L.TW,z=S.zoom??Math.min(1,Math.max(.45,Math.min((st.clientWidth-16)/w,S.full&&fan?(st.clientHeight-50)/fan.H:1)));S.zf=z;
  st.innerHTML=fan?fan.html(z):treeHTML(L,z);if(zl)zl.textContent=Math.round(z*100)+' %';
  st.scrollLeft=Math.max(0,(fan?w/2:L.fx)*z-st.clientWidth/2);st.scrollTop=fan?Math.max(0,fan.H*z-st.clientHeight+40):0}
 
 function drawStage(){const st=$('#stage'),f=P(S.focus);if(!st||!f)return;
  if(S.dir==='desc')return drawDesc(st,f);
- if(S.view==='fan'){st.style.overflow='hidden';st.innerHTML=fanHTML(f,Math.max(300,st.clientWidth-24));return}
+ if(S.view==='fan'){st.style.overflow='hidden';st.innerHTML=fanHTML(f,Math.max(300,S.full?Math.min(st.clientWidth-24,2*(st.clientHeight-80)):st.clientWidth-24));return}
  st.style.overflow='';const L=treeLayout(f);const fit=Math.min(1,Math.max(.45,(st.clientWidth-16)/L.TW));const z=S.zoom??fit;S.zf=z;
  st.innerHTML=treeHTML(L,z);const zl=$('#zl');if(zl)zl.textContent=Math.round(z*100)+' %';
  st.scrollLeft=Math.max(0,L.fx*z-st.clientWidth/2);st.scrollTop=Math.max(0,(L.fy+FH/2)*z-st.clientHeight/2)}
@@ -527,8 +532,9 @@ async function setPhoto(blob){if(!M)return;if(M.photoURL)URL.revokeObjectURL(M.p
 document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');
  if(!e.target.closest('.menu'))document.querySelectorAll('.menu[open]').forEach(d=>d.open=false);
  if(!b){if(e.target.dataset?.ov)closeModal();return}const a=b.dataset.act,i=b.dataset.i;
- if(a==='focus'){S.focus=b.dataset.id;prefs(true);render();if(innerWidth<1000)$('#stage')?.scrollIntoView({behavior:'smooth',block:'start'})}
- else if(a==='view'||a==='dir'){S[a]=b.dataset.v;S.zoom=null;prefs(true);render()}
+ if(a==='focus'){S.focus=b.dataset.id;prefs(true);if(S.full)S.zoom=null;render();if(innerWidth<1000&&!S.full)$('#stage')?.scrollIntoView({behavior:'smooth',block:'start'})}
+ else if(a==='view'||a==='dir'){S[a]=b.dataset.v;S.zoom=null;prefs(true);if(a==='dir'&&!S.full){S.full=true;history.pushState({full:1},'')}render();if(a==='dir')$('#fsx')?.focus({preventScroll:true})}
+ else if(a==='unfull')closeFull();
  else if(a==='zin'||a==='zout'){S.zoom=Math.min(1.5,Math.max(.2,Math.round(((S.zoom??S.zf)+(a==='zin'?.1:-.1))*10)/10));drawStage()}
  else if(a==='zfit'){S.zoom=null;drawStage()}
  else if(a==='pickc'&&M){collect();pickContactPhoto().then(blob=>{if(blob===undefined||!M)return;if(!blob)return toast("Ce contact n'a pas de photo.");setPhoto(blob)}).catch(()=>toast("Impossible d'accéder aux contacts sur cet appareil."))}
@@ -577,7 +583,10 @@ document.addEventListener('input',e=>{const t=e.target;if(t.id==='q'){S.q=t.valu
  const nv=fmtDate(v);if(nv!==t.value){t.value=nv;t.setSelectionRange(nv.length,nv.length)}});
 document.addEventListener('focusout',e=>{const t=e.target;if(!DATE_RE.test(t.name||''))return;const v=t.value.trim();
  if(/^\d{2}\/\d{2}$/.test(v))t.value=v.replace('/','');else if(/^\d{1,2}\/$/.test(v))t.value=v.slice(0,-1);else if(/\/$/.test(v))t.value=v.slice(0,-1)});
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&M&&!M.busy)closeModal()});
+/* le bouton « retour » du téléphone referme aussi le plein écran */
+function closeFull(){if(!S.full)return;if(history.state?.full)history.back();else{S.full=false;S.zoom=null;render()}}
+addEventListener('popstate',e=>{const v=!!e.state?.full;if(v===S.full)return;S.full=v;S.zoom=null;render()});
+document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;if(M){if(!M.busy)closeModal()}else closeFull()});
 let rz,lw=innerWidth;addEventListener('resize',()=>{if(innerWidth===lw)return;lw=innerWidth;clearTimeout(rz);rz=setTimeout(drawStage,150)});
 
 /* ---------- démarrage ---------- */
