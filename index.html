@@ -575,7 +575,7 @@ async function setAdmin(pid,name,pw,old){M.busy=true;M.err='';M.done=null;M.conf
 async function grantAdmin(){collect();const p=P(M.person),pw=(M.pw||'').trim();
  if(!p){M.err='Choisissez une personne.';return renderModal()}if(pw.length<8){M.err='Le mot de passe doit avoir au moins 8 caractères.';return renderModal()}
  let name=fullName(p);if(S.admins.some(a=>a.name===name))name+=years(p)?' ('+years(p)+')':' (2)';await setAdmin(p.id,name,pw)}
-async function adminAct(a,id){if(a==='histmore')return loadHist();const x=S.admins.find(y=>y.id===id);M.err='';
+async function adminAct(a,id,i){if(a==='histmore')return loadHist();if(a==='histrest'){const h=M.items?.[+i];return h&&canRestore(h)?restorePerson(h):undefined}const x=S.admins.find(y=>y.id===id);M.err='';
  if(a==='admpw'&&x)return setAdmin(x.person,x.name,newPw(),x);
  if(a==='admrm'&&x&&M.conf!==id){M.conf=id;return renderModal()}
  if(a!=='admrm'||!x)return;
@@ -589,7 +589,7 @@ const FIELDS={first:'Prénom',last:'Nom',sex:'Sexe',birth:'Naissance',birthPlace
 function openHist(){M={type:'hist',items:[],last:null,more:true,err:''};loadHist()}
 async function loadHist(){const m=M;m.busy=true;renderModal();try{let q=db.collection('history').orderBy('at','desc').limit(40);if(m.last)q=q.startAfter(m.last);const s=await q.get();m.items.push(...s.docs.map(d=>d.data()));m.last=s.docs.at(-1)||m.last;m.more=s.docs.length===40}catch(e){m.err='Historique indisponible ('+(e?.code||'erreur')+').'}m.busy=false;if(M===m)renderModal()}
 const histWho=h=>h.who||(h.by===ADMIN_EMAIL?'Administrateur principal':h.by===FAMILY_EMAIL?'Compte famille':h.by||'Inconnu');
-function histWhat(h){const pn=id=>P(id)?fullName(P(id)):'une personne supprimée',o=h.after||h.before||{},add=h.op==='set'&&!h.before,verb=h.op==='delete'?'a supprimé':add?'a ajouté':'a modifié';
+function histWhat(h){const pn=id=>P(id)?fullName(P(id)):'une personne supprimée',o=h.after||h.before||{},add=h.op==='set'&&!h.before,verb=h.op==='delete'?'a supprimé':h.restored&&add?'a restauré':add?'a ajouté':'a modifié';
  if(h.op==='import')return ['a importé une sauvegarde ('+(h.count||0)+' éléments)',[]];
  if(h.coll==='admins')return [({'role-add':`a donné le rôle d'admin à ${h.name}`,'role-del':`a retiré le rôle d'admin à ${h.name}`,'role-pw':`a changé le mot de passe de ${h.name}`})[h.op]||h.op,[]];
  const what=h.coll==='people'?fullName(o):h.coll==='unions'?`l'union de ${pn(o.a)} et ${pn(o.b)}`:`l'arbre ${o.name||''}`,ch=[];
@@ -597,8 +597,26 @@ function histWhat(h){const pn=id=>P(id)?fullName(P(id)):'une personne supprimée
   if((k==='a'||k==='b')&&[h.before.a,h.before.b].includes(h.after[k]))continue;
   const v=x=>k==='parents'?(x[k]||[]).map(pn).sort().join(' et '):k==='a'||k==='b'?pn(x[k]):k==='sex'?({M:'homme',F:'femme'})[x[k]]||'':String(x[k]??''),p=v(h.before),q=v(h.after);if(p!==q)ch.push(`${FIELDS[k]} : ${p||'vide'} → ${q||'vide'}`)}
  return [verb+' '+what,ch]}
+/* restaurer une personne supprimée : sa fiche, puis les unions et les liens parent-enfant retirés par la même suppression, en un seul lot */
+const canRestore=h=>S.isAdmin&&h.coll==='people'&&h.op==='delete'&&!!h.before&&!P(h.doc);
+async function restorePerson(h){const m=M;m.busy=true;m.err='';renderModal();
+ try{const id=h.doc,s=await db.collection('history').where('at','>=',h.at-120000).where('at','<=',h.at).orderBy('at').get(),near=s.docs.map(d=>d.data()).filter(x=>x.uid===h.uid),
+   b=db.batch(),log=(c,i,before,after,x)=>{b.set(db.collection(c).doc(i),after);b.set(db.collection('history').doc(),{...signature(),coll:c,doc:i,op:'set',before,after,restored:true,...x})};
+  if(!S.trees.some(t=>t.id===h.before.tree))throw {code:"l'arbre de cette personne n'existe plus"};
+  const me={...h.before};if(me.parents)me.parents=me.parents.filter(x=>P(x));log('people',id,null,me);
+  let nu=0,nk=0;const seen=new Set();
+  for(const x of near){if(seen.has(x.coll+x.doc)||!x.before)continue;
+   if(x.coll==='unions'&&x.op==='delete'&&(x.before.a===id||x.before.b===id)){const o=x.before.a===id?x.before.b:x.before.a;
+    if((o&&!P(o))||S.unions.some(u=>u.id===x.doc||(o&&(u.a===id&&u.b===o||u.b===id&&u.a===o))))continue;seen.add(x.coll+x.doc);log('unions',x.doc,null,x.before);nu++}
+   else if(x.coll==='people'&&x.op==='set'&&(x.before.parents||[]).includes(id)&&!(x.after?.parents||[]).includes(id)){const k=cur('people',x.doc),now=k?.parents||[];
+    if(!k||now.includes(id)||now.length>1)continue;seen.add(x.coll+x.doc);
+    const same=JSON.stringify(now)===JSON.stringify(x.after?.parents||[]),after={...k,parents:same?x.before.parents.filter(y=>y===id||P(y)):[...now,id]};if(same&&x.before.solo!==undefined)after.solo=x.before.solo;
+    const before={...k};if(k.photoData)delete before.photoData;log('people',x.doc,before,after,k.photoData?{samePhoto:true}:{});nk++}}
+  await b.commit();S.tree=me.tree;S.focus=id;prefs(true);if(M===m)closeModal();render();
+  toast(`${fullName(me)} : fiche restaurée${nu?', '+nu+' union'+(nu>1?'s':''):''}${nk?', '+nk+' lien'+(nk>1?'s':'')+' avec '+(nk>1?'ses enfants':'son enfant'):''}.`)}
+ catch(e){m.busy=false;m.err='Restauration impossible ('+(e?.code||'erreur')+').';if(M===m)renderModal()}}
 function histHTML(){return `<div class="phd"><h2>Historique des modifications</h2><button type="button" class="btn" data-act="close">Fermer</button></div>
- <div class="hist">${M.items.map(h=>{const [t,ch]=histWhat(h);return `<div><small>${esc(dt(h.ts?.toMillis?h.ts.toMillis():typeof h.ts==='number'?h.ts:h.at))}</small><p><b>${esc(histWho(h))}</b> ${esc(t)}</p>${ch.length?`<ul>${ch.map(c=>`<li>${esc(c)}</li>`).join('')}</ul>`:''}</div>`}).join('')||(M.busy?'':'<p class="mute">Aucune modification enregistrée.</p>')}</div>
+ <div class="hist">${M.items.map((h,i)=>{const [t,ch]=histWhat(h);return `<div><small>${esc(dt(h.ts?.toMillis?h.ts.toMillis():typeof h.ts==='number'?h.ts:h.at))}</small><p><b>${esc(histWho(h))}</b> ${esc(t)}</p>${ch.length?`<ul>${ch.map(c=>`<li>${esc(c)}</li>`).join('')}</ul>`:''}${canRestore(h)?`<button type="button" class="btn" data-act="histrest" data-i="${i}"${M.busy?' disabled':''}>Restaurer</button>`:''}</div>`}).join('')||(M.busy?'':'<p class="mute">Aucune modification enregistrée.</p>')}</div>
  ${M.err?`<p class="err">${esc(M.err)}</p>`:''}${M.busy?'<p class="mute">Chargement…</p>':M.more&&M.items.length?'<button type="button" class="btn" data-act="histmore">Voir plus ancien</button>':''}`}
 
 /* ---------- mode famille ---------- */
@@ -643,7 +661,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');
  else if(a==='close')closeModal();
  else if(M){collect();
   if(a==='prev'){M.step--;M.err=''}
-  else if(M.type==='adm'||M.type==='hist'){if(!M.busy)adminAct(a,b.dataset.id);return}
+  else if(M.type==='adm'||M.type==='hist'){if(!M.busy)adminAct(a,b.dataset.id,i);return}
   else if(a==='addch')M.ch.push(newChild());
   else if(a==='rmch')M.ch.splice(+i,1);
   else if(a==='addsb')M.sb.push({sel:'new',first:'',last:M.person.last||'',sex:'',birth:'',death:'',via:'both'});
