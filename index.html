@@ -198,12 +198,15 @@ const cur=(c,id)=>{const o=(S[c]||[]).find(x=>x.id===id);if(!o)return null;const
 const signature=()=>{const u=auth.currentUser;return {at:Date.now(),ts:firebase.firestore.FieldValue.serverTimestamp(),by:u?.email||'',uid:u?.uid||'',who:S.isAdmin?'Administrateur principal':S.me?.name||'',person:S.me?.person||''}};
 /* enregistrer une fiche sans rien changer n'écrit rien */
 const sameDoc=(c,a,b)=>{const n=v=>v===undefined||v===null||v===false?'':v,pair=o=>[o.a,o.b].sort().join();
- return [...new Set([...Object.keys(a),...Object.keys(b)])].every(k=>c==='unions'&&(k==='a'||k==='b')?pair(a)===pair(b):JSON.stringify(n(a[k]))===JSON.stringify(n(b[k])))};
+ return [...new Set([...Object.keys(a),...Object.keys(b)])].every(k=>k==='hid'||k==='createdBy'||c==='unions'&&(k==='a'||k==='b')?pair(a)===pair(b):JSON.stringify(n(a[k]))===JSON.stringify(n(b[k])))};
 async function logged(c,id,after){const ref=db.collection(c).doc(id),before=cur(c,id),b=db.batch();
  if(before&&after&&sameDoc(c,before,after))return;
+ const hr=db.collection('history').doc();
+ /* hid : preuve, vérifiée par les règles, que la modification est bien au journal ; createdBy : admin nommé qui a créé la fiche */
+ if(after){after={...after,hid:hr.id};if(c==='people'){const by=before?before.createdBy:!S.isAdmin&&S.me?.person;if(by)after.createdBy=by;else delete after.createdBy}}
  const h={...signature(),coll:c,doc:id,op:after?'set':'delete',before,after};
  if(before&&after&&before.photoData&&before.photoData===after.photoData){h.before={...before};delete h.before.photoData;h.samePhoto=true}
- if(after)b.set(ref,after);else b.delete(ref);b.set(db.collection('history').doc(),h);await b.commit()}
+ if(after)b.set(ref,after);else b.delete(ref);b.set(hr,h);await b.commit()}
 async function put(c,id,data){const d={...data};delete d.id;await logged(c,id,d)}
 async function del(c,id){await logged(c,id,null)}
 
@@ -251,6 +254,22 @@ const parentsOf=c=>c?.parents||[];
 const childrenOf=p=>S.people.filter(c=>parentsOf(c).includes(p.id)).sort((a,b)=>(yr(a.birth)||'9999').localeCompare(yr(b.birth)||'9999'));
 const unionsOf=p=>S.unions.filter(u=>u.a===p.id||u.b===p.id).sort((a,b)=>(yr(a.married)||'9999').localeCompare(yr(b.married)||'9999'));
 const siblingsOf=f=>S.people.filter(s=>s.id!==f.id&&parentsOf(s).some(x=>parentsOf(f).includes(x))).sort((a,b)=>(yr(a.birth)||'9999').localeCompare(yr(b.birth)||'9999'));
+/* branche d'un admin nommé : lui-même, ses ancêtres, tous leurs descendants (frères et sœurs, oncles, cousins…) et les conjoints de chacun */
+function branch(pid){const root=P(pid);if(!root)return null;const kids=new Map();
+ for(const c of S.people)for(const x of parentsOf(c)){if(!kids.has(x))kids.set(x,[]);kids.get(x).push(c.id)}
+ const walk=(start,next)=>{const seen=new Set(start),q=[...start];while(q.length)for(const x of next(q.pop()))if(!seen.has(x)&&P(x)){seen.add(x);q.push(x)}return seen};
+ const blood=walk(walk([pid],x=>parentsOf(P(x))),x=>kids.get(x)||[]),all=new Set(blood);
+ for(const u of S.unions){if(blood.has(u.a)&&P(u.b))all.add(u.b);if(blood.has(u.b)&&P(u.a))all.add(u.a)}
+ for(const id of blood)for(const x of parentsOf(P(id)))if(P(x))all.add(x);
+ return [...all].filter(x=>P(x).tree===root.tree).sort()}
+/* droit de modifier une fiche ; la liste « scope » n'est écrite que par l'administrateur principal */
+const canEd=id=>S.isAdmin||!!S.me&&!!P(id)&&((S.me.scope||[]).includes(id)||P(id).createdBy===S.me.person);
+/* l'administrateur principal tient à jour la branche de chaque admin dès que l'arbre change */
+let syncT=0;const live={};
+function syncScopes(){clearTimeout(syncT);syncT=setTimeout(async()=>{if(!S.isAdmin||!['trees','people','unions'].every(k=>live[k]))return;
+ for(const a of S.admins){const sc=branch(a.person);if(!sc)continue;const tree=P(a.person).tree;
+  if(a.tree===tree&&JSON.stringify(a.scope)===JSON.stringify(sc))continue;
+  try{await db.collection('admins').doc(a.id).update({scope:sc,tree})}catch(e){}}},600)}
 const spouse=(u,p)=>u.a===p.id?u.b:u.a;
 const g=(p,m,f)=>p&&p.sex==='F'?f:m;
 const sx=p=>p&&p.sex==='M'?'M':p&&p.sex==='F'?'F':'n';
@@ -280,7 +299,7 @@ const chip=p=>`<button class="chip" data-act="focus" data-id="${esc(p.id)}">${av
 function render(){
  if(S.ready){if(!S.trees.find(t=>t.id===S.tree))S.tree=S.trees[0]?.id||null;const f=P(S.focus);if(!f||f.tree!==S.tree)S.focus=treePeople(S.tree)[0]?.id||null}
  const tr=[...S.trees].sort((a,b)=>(a.created||0)-(b.created||0)),ed=S.canEdit;
- $('#hd').innerHTML=`<p class="logo">${LOGO}<span><b>BIG</b> Généalogie</span></p>${tr.length?`<select id="treeSel" aria-label="Arbre affiché">${tr.map(t=>`<option value="${esc(t.id)}"${t.id===S.tree?' selected':''}>${esc(t.name)}</option>`).join('')}</select>`:''}${ed?`<div class="acts">${tr.length?'<button class="btn pri" data-act="add">+ Ajouter</button>':''}<details class="menu"><summary class="btn ghostb">Admin ▾</summary><div class="pop"><button data-act="newtree">Créer un nouvel arbre</button>${S.isAdmin?'<button data-act="export">Télécharger une sauvegarde</button><button data-act="import">Importer une sauvegarde</button><button data-act="admins">Gérer les admins</button><button data-act="hist">Historique des modifications</button>':''}<button data-act="pwd">Changer mon mot de passe</button><button data-act="logout">Quitter le mode Admin</button></div></details></div>`:'<button class="btn ghostb" data-act="login">Connexion Admin</button>'}`;
+ $('#hd').innerHTML=`<p class="logo">${LOGO}<span><b>BIG</b> Généalogie</span></p>${tr.length?`<select id="treeSel" aria-label="Arbre affiché">${tr.map(t=>`<option value="${esc(t.id)}"${t.id===S.tree?' selected':''}>${esc(t.name)}</option>`).join('')}</select>`:''}${ed?`<div class="acts">${tr.length?'<button class="btn pri" data-act="add">+ Ajouter</button>':''}<details class="menu"><summary class="btn ghostb">Admin ▾</summary><div class="pop">${S.isAdmin?'<button data-act="newtree">Créer un nouvel arbre</button><button data-act="export">Télécharger une sauvegarde</button><button data-act="import">Importer une sauvegarde</button><button data-act="admins">Gérer les admins</button><button data-act="hist">Historique des modifications</button>':''}<button data-act="pwd">Changer mon mot de passe</button><button data-act="logout">Quitter le mode Admin</button></div></details></div>`:'<button class="btn ghostb" data-act="login">Connexion Admin</button>'}`;
  const m=$('#main');document.body.classList.toggle('fs',S.full&&S.ready&&!!P(S.focus));
  if(!S.ready){m.innerHTML='<p class="mute">Chargement des arbres…</p>';return}
  if(!S.tree){m.innerHTML=ed?`<div class="empty"><h2>Votre arbre commence ici</h2><p class="mute">Donnez un nom à l'arbre, puis ajoutez une première personne avec ses parents et ses enfants.</p><button class="btn pri" data-act="newtree">Créer mon premier arbre</button></div>`:`<div class="empty"><h2>L'arbre n'est pas encore rempli</h2><p class="mute">Les admins autorisés peuvent l'alimenter.</p><button class="btn pri" data-act="login">Se connecter</button></div>`;return}
@@ -307,16 +326,16 @@ function detailHTML(f){
  ${uli?`<div class="grp"><p>Unions</p><ul class="ulist">${uli}</ul></div>`:''}
  ${kids.length?`<div class="grp"><p>Enfants</p><div class="chips">${kids.map(chip).join('')}</div></div>`:''}
  ${sib.length?`<div class="grp"><p>Frères et sœurs</p><div class="chips">${sib.map(chip).join('')}</div></div>`:''}
- ${S.canEdit?`<div style="display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end">${canPickContact()&&(S.isAdmin||!photoSrc(f))?pickBtn('pickd',f.id):''}<button class="btn pri" data-act="edit" data-id="${esc(f.id)}">Modifier la fiche</button></div>`:''}`}
+ ${S.canEdit&&!canEd(f.id)?`<p class="mute" style="margin:0">${S.me?.scope?'Consultation seulement : cette personne n\'est pas dans votre famille.':'Vos droits ne sont pas encore activés : l\'administrateur principal doit ouvrir l\'application une fois.'}</p>`:''}${canEd(f.id)?`<div style="display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end">${canPickContact()&&(S.isAdmin||!photoSrc(f))?pickBtn('pickd',f.id):''}<button class="btn pri" data-act="edit" data-id="${esc(f.id)}">Modifier la fiche</button></div>`:''}`}
 
 /* ---------- vue arbre ---------- */
 const CW=176,CH=64,GX=16,GY=64,FW=232,FH=84,GU=76,PAD=36;
 function treeLayout(f){
- let depth=ancDepth(f);if(S.depth)depth=Math.min(depth,S.depth);if(S.canEdit)depth=Math.max(depth,1);
+ let depth=ancDepth(f);if(S.depth)depth=Math.min(depth,S.depth);if(canEd(f.id))depth=Math.max(depth,1);
  const nodes=[],lines=[],labels=[];
  const y0=depth*(CH+GY);
  const ln=(x1,y1,x2,y2,d)=>lines.push({x1,y1,x2,y2,d});
- const build=(p,k,path)=>{const n={p,k,par:[]};if(p&&k<depth)orderedParents(p).forEach((q,i)=>{if(q&&path.includes(q.id))return;if(!q&&!S.canEdit)return;
+ const build=(p,k,path)=>{const n={p,k,par:[]};if(p&&k<depth)orderedParents(p).forEach((q,i)=>{if(q&&path.includes(q.id))return;if(!q&&!canEd(p.id))return;
    const m=build(q,k+1,q?[...path,q.id]:path);m.of=p.id;m.role=i?'mère':'père';n.par.push(m)});
   n.sum=n.par.reduce((a,m)=>a+m.w,0)+GX*Math.max(0,n.par.length-1);n.w=Math.max(k?CW:FW,n.sum);return n};
  const put=(n,left)=>{const y=(depth-n.k)*(CH+GY);let l=left+(n.w-n.sum)/2;for(const m of n.par){put(m,l);l+=m.w+GX}
@@ -331,7 +350,7 @@ function treeLayout(f){
  return {nodes,lines,labels,TW:maxX-minX+2*PAD,TH:maxY+2*PAD+10,fx:cx+dx,fy:y0+dy}}
 function nodeHTML(n){const st=`left:${n.x-n.w/2}px;top:${n.y}px;width:${n.w}px;height:${n.h}px`;const p=n.p;
  if(!p){const lab=n.role==='conjoint'?'Conjoint inconnu':n.role==='mère'?'Mère inconnue':'Père inconnu';
-  return S.canEdit&&n.role!=='conjoint'?`<button class="node ghost" style="${st}" data-act="edit" data-id="${esc(n.of)}"><span class="plus">+</span><span class="nm">Ajouter ${n.role==='mère'?'la mère':'le père'}</span></button>`:`<div class="node ghost" style="${st}"><span class="nm">${lab}</span></div>`}
+  return canEd(n.of)&&n.role!=='conjoint'?`<button class="node ghost" style="${st}" data-act="edit" data-id="${esc(n.of)}"><span class="plus">+</span><span class="nm">Ajouter ${n.role==='mère'?'la mère':'le père'}</span></button>`:`<div class="node ghost" style="${st}"><span class="nm">${lab}</span></div>`}
  return `<button class="node${n.focus?' focus':''}${n.sp?' sp':''}" style="${st}" data-act="focus" data-id="${esc(p.id)}">${av(p,n.focus?58:42)}<span class="tx"><span class="nm">${esc(fullName(p))}</span><span class="yr">${esc(years(p))||'&nbsp;'}</span></span>${n.badge?`<span class="badge">${n.badge} enfant${n.badge>1?'s':''}</span>`:''}</button>`}
 function treeHTML(L,z){return `<div class="canvas" style="width:${L.TW}px;height:${L.TH}px;zoom:${z}"><svg width="${L.TW}" height="${L.TH}" aria-hidden="true">${L.lines.map(l=>`<line x1="${l.x1}" y1="${l.y1}" x2="${l.x2}" y2="${l.y2}" stroke="var(--wire)" stroke-width="2" stroke-linecap="round"${l.d?' stroke-dasharray="6 6"':''}/>`).join('')}${L.labels.map(l=>`<text x="${l.x}" y="${l.y}" text-anchor="middle" font-size="12" font-weight="600" fill="var(--mute)" style="paint-order:stroke;stroke:var(--bg);stroke-width:5px">${esc(l.t)}</text>`).join('')}</svg>${L.nodes.map(nodeHTML).join('')}</div>`}
 
@@ -352,7 +371,7 @@ function fanCenter(f,cx,cy,r0,sc){
  ctr+=`<text x="${cx}" y="${ny}" text-anchor="middle" font-size="${cfs}" font-weight="700">${esc(cut(nm,room))}</text><text x="${cx}" y="${ny+cfs*1.2}" text-anchor="middle" font-size="${Math.round(12.5*sc)}" style="fill:var(--mute)">${esc(years(f))}</text>`;
  return ctr}
 function fanHTML(f,W,z){
- const known=Math.min(FANMAX,ancDepth(f)),all=Math.max(3,Math.min(FANMAX,known+(S.canEdit?1:0))),N=S.depth&&S.depth<known?S.depth:all;
+ const known=Math.min(FANMAX,ancDepth(f)),all=Math.max(3,Math.min(FANMAX,known+(canEd(f.id)?1:0))),N=S.depth&&S.depth<known?S.depth:all;
  W=Math.round(Math.min(W,2*(N*110+60))*z);const R=W/2-12,cx=W/2,cy=R+14,H=R+30,r0=R*.21;
  const wts=[1,1,1.2,1.35,1.45,1.45,1.45,1.45,1.45,1.45].slice(0,N),tot=wts.reduce((a,b)=>a+b,0),rr=[r0];wts.forEach(w=>rr.push(rr.at(-1)+(R-r0)*w/tot));
  const A=ancestors(f,N),rad=a=>a*Math.PI/180,pt=(r,a)=>[cx+r*Math.sin(rad(a)),cy-r*Math.cos(rad(a))];
@@ -362,7 +381,7 @@ function fanHTML(f,W,z){
  for(let k=1;k<=N;k++){const span=180/2**k,r1=rr[k-1],r2=rr[k],rm=(r1+r2)/2,fs=+Math.min(([0,14,12.5,11.5,10.5,9.5][k]||9)*sc,rm*Math.PI/180*span*.8).toFixed(1);
   for(let j=0;j<2**k;j++){const p=A[k][j],child=A[k-1][j>>1],a1=-90+j*span,a2=a1+span,am=(a1+a2)/2,side=j<2**(k-1)?'M':'F';
    const fill=p?`color-mix(in srgb,var(--${side}) ${Math.max(10,40-k*5)}%,var(--surface))`:'color-mix(in srgb,var(--line) 35%,var(--bg))';
-   const act=p?`data-act="focus" data-id="${esc(p.id)}"`:(S.canEdit&&child?`data-act="edit" data-id="${esc(child.id)}"`:'');
+   const act=p?`data-act="focus" data-id="${esc(p.id)}"`:(child&&canEd(child.id)?`data-act="edit" data-id="${esc(child.id)}"`:'');
    let txt='';
    if(p){const [x,y]=pt(rm,am);
     if(k<=2){const room=Math.floor(rm*rad(span)*.8/(fs*.56));let ls=[[cut(p.first||'',room),fs,600],[cut(p.last||'',room),fs,700],[years(p),fs-2,400]].filter(l=>l[0]);const fitN=Math.max(1,Math.floor((r2-r1)*.85/(fs*1.2)));if(ls.length>fitN)ls=fitN===1?[[cut(fullName(p),room),fs,600]]:ls.slice(0,fitN);const h0=-(ls.length-1)*fs*.6;
@@ -371,7 +390,7 @@ function fanHTML(f,W,z){
      const ls=thick>fs*2.6?[[cut(p.first||fullName(p),room),600],[cut(p.last||'',room),700]]:[[cut(k>=5?(p.first||fullName(p)):fullName(p),room),600]];
      if(k===3&&thick>fs*4&&years(p))ls.push([years(p),400]);const h0=-(ls.length-1)*fs*.6;
      txt=`<g transform="translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${rot.toFixed(1)})">${ls.filter(l=>l[0]).map((l,i)=>`<text y="${(h0+i*fs*1.2+fs*.35).toFixed(1)}" text-anchor="middle" font-size="${fs}" font-weight="${l[1]}">${esc(l[0])}</text>`).join('')}</g>`}}
-   else if(S.canEdit&&child){const [x,y]=pt(rm,am);txt=`<text x="${x.toFixed(1)}" y="${(y+6).toFixed(1)}" text-anchor="middle" font-size="18" style="fill:var(--acc)">+</text>`}
+   else if(child&&canEd(child.id)){const [x,y]=pt(rm,am);txt=`<text x="${x.toFixed(1)}" y="${(y+6).toFixed(1)}" text-anchor="middle" font-size="18" style="fill:var(--acc)">+</text>`}
    out+=`<g class="${act?'sec':''}" ${act}><path d="${arc(r1,r2,a1,a2)}" style="fill:${fill}" stroke="var(--surface)" stroke-width="2"/>${txt}</g>`}}
  const ctr=fanCenter(f,cx,cy,r0,sc);
  return `<svg class="fan" viewBox="0 0 ${W} ${H}" style="width:${W}px;height:${H}px;margin:0 auto" role="img" aria-label="Éventail des ancêtres de ${esc(fullName(f))}">${out}${ctr}</svg><div class="legend"><span><i style="background:color-mix(in srgb,var(--M) 35%,var(--surface))"></i>Côté paternel</span><span><i style="background:color-mix(in srgb,var(--F) 35%,var(--surface))"></i>Côté maternel</span></div>`}
@@ -434,7 +453,7 @@ function drawDesc(st,f){st.style.overflow='';const fan=S.view==='fan'?descFan(f)
 
 function drawStage(){const st=$('#stage'),f=P(S.focus);if(!st||!f)return;
  if(S.dir==='desc')return drawDesc(st,f);
- if(S.dir==='all'&&S.view==='fan'){st.style.overflow='';const D=descFan(f),anc=ancDepth(f)>0||S.canEdit||!D,W=Math.max(300,st.clientWidth-24),z=+S.zoom||1;S.zf=z;
+ if(S.dir==='all'&&S.view==='fan'){st.style.overflow='';const D=descFan(f),anc=ancDepth(f)>0||canEd(f.id)||!D,W=Math.max(300,st.clientWidth-24),z=+S.zoom||1;S.zf=z;
   st.innerHTML=`<div>${anc?`<p class="fanh">Ancêtres</p>${fanHTML(f,W,z)}`:''}${D?`<p class="fanh">Descendants</p>${D.html(Math.min(1,W/D.W)*z)}`:''}</div>`;
   const zl=$('#zl');if(zl)zl.textContent=Math.round(z*100)+' %';st.scrollLeft=(st.scrollWidth-st.clientWidth)/2;return}
  if(S.view==='fan'){st.style.overflow='';const z=+S.zoom||1;S.zf=z;st.innerHTML=fanHTML(f,Math.max(300,S.full?Math.min(st.clientWidth-24,2*(st.clientHeight-80)):st.clientWidth-24),z);
@@ -470,9 +489,9 @@ const emptyPerson=()=>({first:'',last:'',sex:'',birth:'',birthPlace:'',death:'',
 
 /* ---------- assistant d'ajout ---------- */
 const STEPS=['Arbre','Personne','Parents','Enfants','Vérification'];
-function openWizard(newTree){M={type:'wiz',step:0,tree:newTree||!S.tree?'new':S.tree,treeName:'',person:emptyPerson(),par:[{sel:''},{sel:''}],ch:[],photoFile:null,photoURL:'',err:''};renderModal()}
-function wizHTML(){const s=M.step,pool=M.tree==='new'?[]:treePeople(M.tree);const nm=fullName(M.person);let b='';
- if(s===0)b=`<h3>Dans quel arbre ajouter cette personne ?</h3><div class="trees">${S.trees.map(t=>`<label class="rad"><input type="radio" name="tree" value="${esc(t.id)}"${M.tree===t.id?' checked':''}>${esc(t.name)}</label>`).join('')}<label class="rad"><input type="radio" name="tree" value="new"${M.tree==='new'?' checked':''}>Nouvel arbre</label></div>${M.tree==='new'?fld('treeName',"Nom du nouvel arbre",M.treeName,'ex. Famille Mégard'):''}`;
+function openWizard(newTree){M={type:'wiz',step:0,tree:!S.isAdmin?S.me?.tree||S.tree:newTree||!S.tree?'new':S.tree,treeName:'',person:emptyPerson(),par:[{sel:''},{sel:''}],ch:[],photoFile:null,photoURL:'',err:''};renderModal()}
+function wizHTML(){const s=M.step,pool=M.tree==='new'?[]:treePeople(M.tree).filter(p=>canEd(p.id));const nm=fullName(M.person);let b='';
+ if(s===0)b=`<h3>Dans quel arbre ajouter cette personne ?</h3><div class="trees">${S.trees.filter(t=>S.isAdmin||t.id===M.tree).map(t=>`<label class="rad"><input type="radio" name="tree" value="${esc(t.id)}"${M.tree===t.id?' checked':''}>${esc(t.name)}</label>`).join('')}${S.isAdmin?`<label class="rad"><input type="radio" name="tree" value="new"${M.tree==='new'?' checked':''}>Nouvel arbre</label>`:''}</div>${S.isAdmin?'':'<p class="mute" style="margin:0">Vous pouvez ajouter des personnes reliées à votre famille.</p>'}${M.tree==='new'?fld('treeName',"Nom du nouvel arbre",M.treeName,'ex. Famille Mégard'):''}`;
  if(s===1)b=`<h3>Qui est cette personne ?</h3>${photoBlock(null)}${personFields('person',M.person)}`;
  if(s===2)b=`<h3>Quels sont les parents de ${esc(nm)} ?</h3><p class="mute" style="margin:0">Choisissez une personne déjà dans l'arbre ou créez-la. Les dates sont facultatives.</p>${slot('par.0',M.par[0],{label:'Père',pool})}${slot('par.1',M.par[1],{label:'Mère',pool})}`;
  if(s===3)b=`<h3>Quels sont les enfants de ${esc(nm)} ?</h3><p class="mute" style="margin:0">Vous pourrez ensuite préciser le conjoint et le couple dont ils sont issus depuis la fiche.</p>${M.ch.map((c,i)=>slot('ch.'+i,c,{label:'Enfant '+(i+1),pool,sex:1,rm:'rmch',i})).join('')}<button type="button" class="btn" data-act="addch" style="justify-self:start">+ Ajouter un enfant</button>`;
@@ -483,9 +502,10 @@ function wizHTML(){const s=M.step,pool=M.tree==='new'?[]:treePeople(M.tree);cons
 function wizNext(){collect();M.err='';
  if(M.step===1&&!M.person.first.trim()&&!M.person.last.trim()){M.err='Indiquez au moins un prénom ou un nom.';return renderModal()}
  if(M.step===0&&M.tree!=='new'&&!S.trees.find(t=>t.id===M.tree))M.tree='new';
+ if(M.step===3&&!S.isAdmin&&![...M.par,...M.ch].some(x=>x.sel&&x.sel!=='new')){M.err='Reliez cette personne à votre famille : choisissez au moins un parent ou un enfant déjà dans l\'arbre. Pour un conjoint, passez par « Modifier la fiche » de son mari ou de sa femme.';return renderModal()}
  if(M.step<4){M.step++;renderModal()}else saveWizard()}
 async function resolve(s,tree,parents,sex){if(!s||!s.sel)return null;if(s.sel!=='new')return P(s.sel)?s.sel:null;if(!(s.first||'').trim()&&!(s.last||'').trim())return null;const id=uid('p');await put('people',id,pdoc({...s,sex:s.sex||sex||''},tree,parents));return id}
-async function ensureUnion(tree,a,b){if(!a||!b||a===b)return;if(S.unions.some(u=>(u.a===a&&u.b===b)||(u.a===b&&u.b===a)))return;await put('unions',uid('u'),{tree,a,b,married:'',place:'',divorced:''})}
+async function ensureUnion(tree,a,b){if(!a||!b||a===b||!canEd(a)||!canEd(b))return;if(S.unions.some(u=>(u.a===a&&u.b===b)||(u.a===b&&u.b===a)))return;await put('unions',uid('u'),{tree,a,b,married:'',place:'',divorced:''})}
 async function preparePhoto(file){if(!file)return null;
  const img=await new Promise((ok,ko)=>{const i=new Image(),u=URL.createObjectURL(file);i.onload=()=>{URL.revokeObjectURL(u);ok(i)};i.onerror=()=>{URL.revokeObjectURL(u);ko()};i.src=u});
  const r=Math.min(1,400/Math.max(img.width,img.height)),c=document.createElement('canvas');c.width=Math.round(img.width*r);c.height=Math.round(img.height*r);c.getContext('2d').drawImage(img,0,0,c.width,c.height);
@@ -501,18 +521,18 @@ async function saveWizard(){M.busy=true;renderModal();
  }catch(e){M.busy=false;M.err="Enregistrement impossible ("+(e?.code||'erreur')+"). Vous n'avez peut-être pas le droit de modifier cet arbre.";renderModal()}}
 
 /* ---------- fiche ---------- */
-function openFiche(id){const f=P(id);if(!f)return;const kids=childrenOf(f),op=orderedParents(f);
+function openFiche(id){const f=P(id);if(!f||!canEd(id))return;const kids=childrenOf(f),op=orderedParents(f);
  M={type:'fiche',id,person:{...emptyPerson(),...f},par:[0,1].map(i=>({sel:op[i]?.id||''})),
   un:unionsOf(f).map(u=>{const sp=spouse(u,f);return {id:u.id,sel:sp,old:sp,married:u.married||'',place:u.place||'',divorced:u.divorced||'',kid:Object.fromEntries(kids.map(c=>[c.id,parentsOf(c).includes(sp)])),nk:[],rm:false}}),
   ch:[],sb:[],photoFile:null,photoURL:'',rmPhoto:false,confirmDel:false,err:''};renderModal()}
 function ficheHTML(){const f=P(M.id);if(!f)return '<p>Cette personne a été supprimée.</p><button type="button" class="btn" data-act="close">Fermer</button>';
- const pool=treePeople(f.tree),kids=childrenOf(f),ex=[f.id],sibs=siblingsOf(f);
+ const keep=new Set([...parentsOf(f),...unionsOf(f).map(u=>spouse(u,f))]),pool=treePeople(f.tree).filter(p=>canEd(p.id)||keep.has(p.id)),kids=childrenOf(f),ex=[f.id],sibs=siblingsOf(f);
  const un=M.un.map((u,i)=>`<div class="slot" style="background:var(--surface)${u.rm?';opacity:.55':''}">${u.rm?`<p style="margin:0">Union avec ${esc(fullName(P(u.old)))} : sera supprimée.</p><button type="button" class="lnk" data-act="rmun" data-i="${i}">Annuler</button>`:`
   ${slot('un.'+i,u,{label:'Conjoint',pool,exclude:ex,sex:1,none:'Choisir…'})}
   <div class="fg">${fld(`un.${i}.married`,'Date du mariage',u.married,DP+' (vide si non marié)')}${fld(`un.${i}.place`,'Lieu du mariage',u.place)}${fld(`un.${i}.divorced`,'Date du divorce',u.divorced,'vide si pas de divorce')}</div>
   ${kids.length?`<div><p class="mute" style="margin:0 0 6px">Enfants de ce couple</p><div class="chks">${kids.map(c=>`<label class="chk"><input type="checkbox" name="un.${i}.kid.${esc(c.id)}"${u.kid?.[c.id]?' checked':''}>${esc(fullName(c))}</label>`).join('')}</div></div>`:''}
   ${u.nk.map((c,j)=>slot(`un.${i}.nk.${j}`,c,{label:'Nouvel enfant du couple',pool,exclude:ex,sex:1,rm:'rmnk',i:i+'.'+j})).join('')}
-  <div style="display:flex;gap:16px;flex-wrap:wrap"><button type="button" class="lnk" data-act="addnk" data-i="${i}">+ Enfant de ce couple</button><button type="button" class="lnk" data-act="rmun" data-i="${i}" style="color:var(--err)">Supprimer cette union</button></div>`}</div>`).join('');
+  <div style="display:flex;gap:16px;flex-wrap:wrap"><button type="button" class="lnk" data-act="addnk" data-i="${i}">+ Enfant de ce couple</button>${S.isAdmin||!u.id?`<button type="button" class="lnk" data-act="rmun" data-i="${i}" style="color:var(--err)">Supprimer cette union</button>`:''}</div>`}</div>`).join('');
  return `<div class="phd"><h2>Fiche de ${esc(fullName(f))}</h2><button type="button" class="btn" data-act="close">Fermer</button></div>
  ${photoBlock(f)}${personFields('person',M.person)}
  <div class="sec2"><h3>Parents</h3>${slot('par.0',M.par[0],{label:'Père',pool,exclude:ex})}${slot('par.1',M.par[1],{label:'Mère',pool,exclude:ex})}</div>
@@ -520,11 +540,14 @@ function ficheHTML(){const f=P(M.id);if(!f)return '<p>Cette personne a été sup
  <div class="sec2"><h3>Autres enfants</h3><p class="mute" style="margin:0">Enfants dont l'autre parent n'est pas renseigné : dans l'arbre, ils sont rattachés à ${esc(fullName(f))} uniquement. Pour un enfant du couple, cochez-le dans l'union ci-dessus.${kids.length?' Enfants actuels : '+esc(kids.map(fullName).join(', '))+'.':''}</p>${M.ch.map((c,i)=>slot('ch.'+i,c,{label:'Enfant',pool,exclude:ex,sex:1,rm:'rmch',i})).join('')}<button type="button" class="btn" data-act="addch" style="justify-self:start">+ Ajouter un enfant</button></div>
  <div class="sec2"><h3>Frères et sœurs</h3><p class="mute" style="margin:0">Ils recevront les mêmes parents que ${esc(fullName(f))}.${sibs.length?' Actuellement : '+esc(sibs.map(fullName).join(', '))+'.':''}${!M.par[0].sel&&!M.par[1].sel?' Indiquez au moins un parent ci-dessus (même sans date) pour pouvoir les relier.':''}</p>${M.sb.map((c,i)=>slot('sb.'+i,c,{label:'Frère ou sœur',pool,exclude:[f.id,...sibs.map(x=>x.id)],sex:1,rm:'rmsb',i})+(M.par[0].sel&&M.par[1].sel?`<label style="margin-top:-6px">Parents en commun<select name="sb.${i}.via"><option value="both"${c.via==='both'?' selected':''}>Même père et même mère</option><option value="0"${c.via==='0'?' selected':''}>Même père seulement</option><option value="1"${c.via==='1'?' selected':''}>Même mère seulement</option></select></label>`:'')).join('')}<button type="button" class="btn" data-act="addsb" style="justify-self:start">+ Ajouter un frère ou une sœur</button></div>
  ${M.err?`<p class="err">${esc(M.err)}</p>`:''}
- <div class="foot"><button type="button" class="btn dan" data-act="delp">${M.confirmDel?'Confirmer la suppression':'Supprimer la personne'}</button><span class="sp"></span><button type="button" class="btn" data-act="close">Annuler</button><button type="submit" class="btn pri"${M.busy?' disabled':''}>${M.busy?'Enregistrement…':'Enregistrer'}</button></div>`}
+ <div class="foot">${S.isAdmin?`<button type="button" class="btn dan" data-act="delp">${M.confirmDel?'Confirmer la suppression':'Supprimer la personne'}</button>`:''}<span class="sp"></span><button type="button" class="btn" data-act="close">Annuler</button><button type="submit" class="btn pri"${M.busy?' disabled':''}>${M.busy?'Enregistrement…':'Enregistrer'}</button></div>`}
 async function saveFiche(){collect();const f=P(M.id);if(!f)return closeModal();const tree=f.tree;
  if(!M.person.first.trim()&&!M.person.last.trim()){M.err='Indiquez au moins un prénom ou un nom.';return renderModal()}
  const wantSb=M.sb.filter(c=>c.sel&&(c.sel!=='new'||(c.first||'').trim()||(c.last||'').trim()));
  if(wantSb.length&&!M.par[0].sel&&!M.par[1].sel){M.err='Pour ajouter un frère ou une sœur, indiquez au moins un parent.';return renderModal()}
+ if(!S.isAdmin){const out=x=>x&&x!=='new'&&!canEd(x);
+  if(M.un.some(u=>u.id&&(!u.sel||u.rm))){M.err='Seul l\'administrateur principal peut supprimer une union.';return renderModal()}
+  if(wantSb.length&&M.par.some(x=>out(x.sel))||M.un.some(u=>out(u.sel)&&u.nk.some(c=>c.sel))){M.err='Vous ne pouvez pas ajouter d\'enfant à une personne qui n\'est pas dans votre famille.';return renderModal()}}
  M.busy=true;M.err='';renderModal();
  const kids0=childrenOf(f).map(c=>c.id);
  try{const pids=[];for(let i=0;i<2;i++){const id=await resolve(M.par[i],tree,[],i?'F':'M');if(id&&id!==f.id&&!pids.includes(id))pids.push(id)}
@@ -537,7 +560,7 @@ async function saveFiche(){collect();const f=P(M.id);if(!f)return closeModal();c
    const s=await resolve(u,tree,[]);sp.push(s&&s!==f.id?s:null);
    if(sp.at(-1))await put('unions',u.id||uid('u'),{tree,a:f.id,b:sp.at(-1),married:(u.married||'').trim(),place:(u.place||'').trim(),divorced:(u.divorced||'').trim()});else if(u.id)await del('unions',u.id)}
   const olds=new Set(M.un.filter(u=>!u.rm).map(u=>u.old).filter(Boolean));
-  for(const cid of kids0){const c=P(cid);if(!c)continue;let target=null;M.un.forEach((u,i)=>{if(sp[i]&&u.kid?.[c.id])target=sp[i]});
+  for(const cid of kids0){const c=P(cid);if(!c||!canEd(cid))continue;let target=null;M.un.forEach((u,i)=>{if(sp[i]&&u.kid?.[c.id])target=sp[i]});
    const cur=c.parents||[],others=cur.filter(x=>x!==f.id);let np=null;
    if(target)np=[f.id,target];else if(others.some(o=>olds.has(o)||sp.includes(o)))np=[f.id,...others.filter(o=>!olds.has(o)&&!sp.includes(o))];
    if(np&&!sameSet(np,cur))await setParents(c.id,np)}
@@ -552,22 +575,22 @@ async function saveFiche(){collect();const f=P(M.id);if(!f)return closeModal();c
    else{const m=[...new Set([...cur,...np])];if(m.length<=2)await setParents(o.id,m);else toast(fullName(o)+' a déjà deux autres parents : lien non ajouté.')}}
   closeModal();render()
  }catch(e){M.busy=false;M.err="Enregistrement impossible ("+(e?.code||'erreur')+").";renderModal()}}
-async function deletePerson(){const f=P(M.id);if(!f)return closeModal();const us=unionsOf(f),ks=S.people.filter(c=>(c.parents||[]).includes(f.id)).map(c=>[c.id,(c.parents||[]).filter(x=>x!==f.id)]);
+async function deletePerson(){const f=P(M.id);if(!f||!S.isAdmin)return closeModal();const us=unionsOf(f),ks=S.people.filter(c=>(c.parents||[]).includes(f.id)).map(c=>[c.id,(c.parents||[]).filter(x=>x!==f.id)]);
  try{for(const u of us)await del('unions',u.id);for(const [id,np] of ks)await setParents(id,np);await del('people',f.id);if(S.focus===f.id)S.focus=(f.parents||[])[0]||null;closeModal();render()}catch(e){M.err='Suppression impossible ('+(e?.code||'erreur')+').';renderModal()}}
 
 /* ---------- admins nommés par l'administrateur principal ---------- */
 const sortedAdmins=()=>[...S.admins].sort((a,b)=>(a.name||'').localeCompare(b.name||'','fr'));
 /* droits du compte connecté ; un retrait prend effet immédiatement */
-function updateRole(){const u=auth.currentUser,was=S.canEdit+'|'+S.isAdmin+'|'+(S.me?.id||'');
+function updateRole(){const u=auth.currentUser,role=()=>S.canEdit+'|'+S.isAdmin+'|'+(S.me?.id||'')+'|'+(S.me?.scope||[]).join(),was=role();
  S.isAdmin=!!u&&u.email===ADMIN_EMAIL;S.me=u&&S.admins.find(a=>a.id===u.uid)||null;S.canEdit=S.isAdmin||!!S.me;
- if(!S.canEdit&&M&&M.type!=='login')closeModal();if(was!==S.canEdit+'|'+S.isAdmin+'|'+(S.me?.id||''))render()}
+ if(!S.canEdit&&M&&M.type!=='login')closeModal();if(was!==role())render();if(S.isAdmin)syncScopes()}
 function newPw(){const c='abcdefghjkmnpqrstuvwxyz23456789',r=crypto.getRandomValues(new Uint32Array(10));return [...r].map(x=>c[x%c.length]).join('')}
 const dt=t=>t?new Date(t).toLocaleString('fr-FR',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}):'';
 function admHTML(){const can=S.people.filter(p=>!p.death&&!S.admins.some(a=>a.person===p.id)).sort((a,b)=>fullName(a).localeCompare(fullName(b),'fr')),tn=id=>S.trees.find(t=>t.id===id)?.name||'';
  return `<div class="phd"><h2>Gérer les admins</h2><button type="button" class="btn" data-act="close">Fermer</button></div>
- <p class="mute" style="margin:0">Un admin peut ajouter et modifier des personnes. Sans ce rôle, on peut seulement consulter l'arbre. Vous seul pouvez nommer ou retirer un admin et lire l'historique.</p>
+ <p class="mute" style="margin:0">Un admin peut ajouter et modifier des personnes dans sa famille : lui-même, ses ancêtres, leurs descendants (frères et sœurs, oncles, tantes, cousins…) et les conjoints de chacun. Le reste de l'arbre est en consultation. Vous seul pouvez supprimer, nommer ou retirer un admin et lire l'historique.</p>
  ${M.done?`<div class="slot"><p style="margin:0"><b>${esc(M.done.name)}</b> peut se connecter en choisissant son nom, avec ce mot de passe :</p><p style="margin:0;font:700 20px ui-monospace,monospace;user-select:all;overflow-wrap:anywhere">${esc(M.done.pw)}</p><p class="mute" style="margin:0">Notez-le maintenant : il ne sera plus affiché. Cette personne pourra le changer.</p></div>`:''}
- <div class="sec2"><h3>Admins actuels</h3>${sortedAdmins().map(a=>`<div class="slot"><b>${esc(a.name)}</b><small class="mute">${a.created?'admin depuis le '+esc(dt(a.created)):''}</small><div style="display:flex;gap:16px;flex-wrap:wrap"><button type="button" class="lnk" data-act="admpw" data-id="${esc(a.id)}">Nouveau mot de passe</button><button type="button" class="lnk" data-act="admrm" data-id="${esc(a.id)}" style="color:var(--err)">${M.conf===a.id?'Confirmer le retrait':'Retirer le rôle'}</button></div></div>`).join('')||'<p class="mute" style="margin:0">Aucun pour le moment, à part vous.</p>'}</div>
+ <div class="sec2"><h3>Admins actuels</h3>${sortedAdmins().map(a=>`<div class="slot"><b>${esc(a.name)}</b><small class="mute">${a.created?'admin depuis le '+esc(dt(a.created)):''}${a.scope?` · peut modifier ${a.scope.length} personne${a.scope.length>1?'s':''}`:''}</small><div style="display:flex;gap:16px;flex-wrap:wrap"><button type="button" class="lnk" data-act="admpw" data-id="${esc(a.id)}">Nouveau mot de passe</button><button type="button" class="lnk" data-act="admrm" data-id="${esc(a.id)}" style="color:var(--err)">${M.conf===a.id?'Confirmer le retrait':'Retirer le rôle'}</button></div></div>`).join('')||'<p class="mute" style="margin:0">Aucun pour le moment, à part vous.</p>'}</div>
  <div class="sec2"><h3>Nommer un admin</h3><label>Personne<select name="person"><option value="">Choisir…</option>${can.map(p=>`<option value="${esc(p.id)}"${M.person===p.id?' selected':''}>${esc(fullName(p)+(years(p)?' ('+years(p)+')':'')+(S.trees.length>1?' · '+tn(p.tree):''))}</option>`).join('')}</select></label>
  <label>Mot de passe à lui donner (8 caractères au moins)<input name="pw" value="${esc(M.pw)}" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
  <button type="submit" class="btn pri" style="justify-self:start"${M.busy?' disabled':''}>${M.busy?'Un instant…':"Donner le rôle d'admin"}</button></div>
@@ -578,7 +601,7 @@ async function createAccount(pid,pw){const app=firebase.initializeApp(CFG,'nouve
  finally{await app.delete().catch(()=>{})}}
 const roleLog=(b,op,o)=>b.set(db.collection('history').doc(),{...signature(),coll:'admins',doc:o.person||'',op,name:o.name||''});
 async function setAdmin(pid,name,pw,old){M.busy=true;M.err='';M.done=null;M.conf='';renderModal();
- try{const ac=await createAccount(pid,pw),b=db.batch();b.set(db.collection('admins').doc(ac.uid),{person:pid,name,email:ac.email,created:old?.created||Date.now()});
+ try{const ac=await createAccount(pid,pw),b=db.batch();b.set(db.collection('admins').doc(ac.uid),{person:pid,name,email:ac.email,created:old?.created||Date.now(),tree:P(pid)?.tree||'',scope:branch(pid)||[]});
   if(old)b.delete(db.collection('admins').doc(old.id));roleLog(b,old?'role-pw':'role-add',{person:pid,name});await b.commit();
   if(M?.type==='adm'){M.busy=false;M.done={name,pw};M.person='';M.pw=newPw();renderModal();document.querySelector('#modal .ov').scrollTop=0}}
  catch(e){if(M?.type==='adm'){M.busy=false;M.err='Opération impossible ('+(e?.code||'erreur')+'). Rien n\'a changé.';renderModal()}}}
@@ -656,7 +679,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');
  else if(a==='zin'||a==='zout'){S.zoom=Math.min(3,Math.max(.1,Math.round(((+S.zoom||S.zf)+(a==='zin'?.1:-.1))*10)/10));drawStage()}
  else if(a==='zfit'){S.zoom='fit';drawStage()}
  else if(a==='pickc'&&M){collect();pickContactPhoto().then(blob=>{if(blob===undefined||!M)return;if(!blob)return toast("Ce contact n'a pas de photo.");setPhoto(blob)}).catch(()=>toast("Impossible d'accéder aux contacts sur cet appareil."))}
- else if(a==='pickd'&&S.canEdit){const id=b.dataset.id;pickContactPhoto().then(async blob=>{if(blob===undefined)return;if(!blob)return toast("Ce contact n'a pas de photo.");const p=P(id);if(!p)return;try{const ph=await preparePhoto(blob);await put('people',id,{...p,...ph});toast('Photo ajoutée.')}catch(e){toast("La photo n'a pas pu être enregistrée.")}}).catch(()=>toast("Impossible d'accéder aux contacts sur cet appareil."))}
+ else if(a==='pickd'&&canEd(b.dataset.id)){const id=b.dataset.id;pickContactPhoto().then(async blob=>{if(blob===undefined)return;if(!blob)return toast("Ce contact n'a pas de photo.");const p=P(id);if(!p)return;try{const ph=await preparePhoto(blob);await put('people',id,{...p,...ph});toast('Photo ajoutée.')}catch(e){toast("La photo n'a pas pu être enregistrée.")}}).catch(()=>toast("Impossible d'accéder aux contacts sur cet appareil."))}
  else if(a==='showpw'){const inp=b.parentElement.querySelector('input'),show=inp.type==='password';inp.type=show?'text':'password';b.textContent=show?'Masquer':'Afficher';b.setAttribute('aria-label',show?'Masquer le mot de passe':'Afficher le mot de passe');inp.focus()}
  else if(a==='login'){let who='';try{who=localStorage.getItem(UK+'-who')||''}catch(e){}M={type:'login',err:'',who};renderModal();$('#pw')?.focus()}
  else if(a==='logout')auth.signOut();
@@ -665,7 +688,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');
  else if(a==='admins'&&S.isAdmin){M={type:'adm',person:'',pw:newPw(),err:'',done:null};renderModal()}
  else if(a==='hist'&&S.isAdmin)openHist();
  else if(a==='import'&&S.isAdmin){const i=document.createElement('input');i.type='file';i.accept='.json,application/json';i.onchange=()=>{if(i.files[0])readBackup(i.files[0])};i.click()}
- else if(!S.canEdit&&['add','newtree','edit'].includes(a))return;
+ else if(!S.canEdit&&['add','newtree','edit'].includes(a)||a==='newtree'&&!S.isAdmin||a==='edit'&&!canEd(b.dataset.id))return;
  else if(a==='add')openWizard();
  else if(a==='newtree')openWizard(true);
  else if(a==='edit'&&b.dataset.id)openFiche(b.dataset.id);
@@ -717,9 +740,9 @@ async function boot(){prefs(false);render();
  if(!window.firebase){$('#main').innerHTML='<p class="err">Impossible de charger l\'application. Vérifiez votre connexion internet puis rechargez la page.</p>';return}
  firebase.initializeApp(CFG);db=firebase.firestore();auth=firebase.auth();
  auth.onAuthStateChanged(updateRole);
- db.collection('admins').onSnapshot(s=>{S.admins=s.docs.map(d=>({...d.data(),id:d.id}));updateRole();if(M?.type==='adm'&&!M.busy){collect();renderModal()}},()=>{});
+ db.collection('admins').onSnapshot(s=>{S.admins=s.docs.map(d=>({...d.data(),id:d.id}));updateRole();syncScopes();if(M?.type==='adm'&&!M.busy){collect();renderModal()}},()=>{});
  let got=0;const t=setTimeout(()=>{if(!S.ready){S.ready=true;render();toast('Les données ne répondent pas encore ; elles apparaîtront dès que possible.')}},10000);
- ['trees','people','unions'].forEach((k,i)=>db.collection(k).onSnapshot(s=>{S[k]=s.docs.map(d=>({...d.data(),id:d.id}));got|=1<<i;if(got===7&&!S.ready){S.ready=true;clearTimeout(t)}if(S.ready)render()},e=>{clearTimeout(t);S.ready=true;render();toast('Connexion aux données interrompue ('+e.code+'). Rechargez la page.')}));}
+ ['trees','people','unions'].forEach((k,i)=>db.collection(k).onSnapshot(s=>{S[k]=s.docs.map(d=>({...d.data(),id:d.id}));live[k]=!s.metadata?.fromCache;syncScopes();got|=1<<i;if(got===7&&!S.ready){S.ready=true;clearTimeout(t)}if(S.ready)render()},e=>{clearTimeout(t);S.ready=true;render();toast('Connexion aux données interrompue ('+e.code+'). Rechargez la page.')}));}
 boot();
 }
 </script>

@@ -1,7 +1,7 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Administrateur principal : le seul à pouvoir nommer ou retirer des admins.
+    // Administrateur principal : tous les droits, seul à pouvoir supprimer et à nommer des admins.
     function principal() {
       return request.auth != null && request.auth.token.email == 'admin@genealogie-lh7m3.app';
     }
@@ -10,9 +10,63 @@ service cloud.firestore {
       return request.auth != null
         && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
     }
-    match /{coll}/{id} {
-      allow read: if coll in ['trees', 'people', 'unions'];
-      allow write: if coll in ['trees', 'people', 'unions'] && (principal() || delegue());
+    function moi() {
+      return get(/databases/$(database)/documents/admins/$(request.auth.uid)).data;
+    }
+    // Sa famille : liste « scope » tenue par l'administrateur principal, plus les fiches qu'il a créées.
+    function famille(id) {
+      return id in moi().get('scope', [])
+        || getAfter(/databases/$(database)/documents/people/$(id)).data.get('createdBy', '') == moi().person;
+    }
+    // Un admin nommé ne peut rattacher quelqu'un qu'à des parents de sa famille (ou déjà en place).
+    function parentsPermis(anciens) {
+      let p = request.resource.data.get('parents', []);
+      return p is list && p.size() <= 2
+        && (p.size() < 1 || p[0] in anciens || famille(p[0]))
+        && (p.size() < 2 || p[1] in anciens || famille(p[1]));
+    }
+    // Pas de modification sans entrée signée dans l'historique, écrite en même temps.
+    function journalisee(coll, id) {
+      let h = request.resource.data.hid;
+      return !exists(/databases/$(database)/documents/history/$(h))
+        && getAfter(/databases/$(database)/documents/history/$(h)).data.uid == request.auth.uid
+        && getAfter(/databases/$(database)/documents/history/$(h)).data.coll == coll
+        && getAfter(/databases/$(database)/documents/history/$(h)).data.doc == id;
+    }
+
+    match /trees/{id} {
+      allow read: if true;
+      allow write: if principal();
+    }
+    match /people/{id} {
+      allow read: if true;
+      allow create: if principal() || (delegue()
+        && request.resource.data.tree == moi().tree
+        && request.resource.data.createdBy == moi().person
+        && parentsPermis([])
+        && journalisee('people', id));
+      allow update: if principal() || (delegue()
+        && famille(id)
+        && request.resource.data.tree == resource.data.tree
+        && request.resource.data.get('createdBy', '') == resource.data.get('createdBy', '')
+        && parentsPermis(resource.data.get('parents', []))
+        && journalisee('people', id));
+      allow delete: if principal();
+    }
+    match /unions/{id} {
+      allow read: if true;
+      allow create: if principal() || (delegue()
+        && request.resource.data.tree == moi().tree
+        && famille(request.resource.data.a)
+        && famille(request.resource.data.b)
+        && journalisee('unions', id));
+      allow update: if principal() || (delegue()
+        && request.resource.data.tree == resource.data.tree
+        && (famille(resource.data.a) || famille(resource.data.b))
+        && ([request.resource.data.a, request.resource.data.b].toSet() == [resource.data.a, resource.data.b].toSet()
+          || (famille(request.resource.data.a) && famille(request.resource.data.b)))
+        && journalisee('unions', id));
+      allow delete: if principal();
     }
     match /admins/{uid} {
       allow read: if true; // noms proposés à la connexion
@@ -25,8 +79,9 @@ service cloud.firestore {
       allow read: if principal();
       allow create: if principal()
         || (delegue()
+          && request.resource.data.coll in ['people', 'unions']
           && request.resource.data.uid == request.auth.uid
-          && request.resource.data.who == get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.name
+          && request.resource.data.who == moi().name
           && request.resource.data.ts == request.time);
       allow update: if principal();
     }
