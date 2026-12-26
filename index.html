@@ -157,6 +157,9 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--gold);outline-of
 .foot .sp{flex:1}
 .err{color:var(--err);font-size:14px;margin:0}
 .recap{margin:0;padding-left:20px;display:grid;gap:4px}
+.upd{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(76px + env(safe-area-inset-bottom,0px));z-index:19;width:max-content;max-width:min(440px,calc(100vw - 24px));background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:16px;padding:14px;box-shadow:0 14px 40px -12px rgb(0 0 0/.45);display:grid;gap:12px;font-size:15px}.upd[hidden]{display:none}.upd div{display:flex;gap:8px;justify-content:flex-end}
+/* pas pendant une saisie : la notification attend la fermeture de la fenêtre */
+#modal:not(:empty)~.upd{display:none}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(16px + env(safe-area-inset-bottom,0px));background:var(--ink);color:var(--surface);padding:10px 18px;border-radius:12px;font-size:14px;z-index:20;max-width:90vw}
 @media(max-width:600px){.logo{font-size:20px}.hd select{max-width:100%;flex:1 1 140px}.acts{flex:1 1 100%}.acts>.btn{flex:1 1 auto;padding:0 12px}.acts .menu{flex:none}.acts .menu summary{padding:0 12px}}
 @media(max-width:380px){.long{display:none}}
@@ -169,6 +172,7 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--gold);outline-of
 <header class="bar pad"><div class="wrap hd" id="hd"></div></header>
 <main class="wrap app pad" id="main"><p class="mute">Chargement des arbres…</p></main>
 <div id="modal"></div>
+<div class="upd" id="upd" role="status" hidden></div>
 <div class="toast" id="toast" hidden></div>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
@@ -235,7 +239,12 @@ async function importBackup(){const o=M.data;M.busy=true;M.err='';renderModal();
   b.set(db.collection('history').doc(),{...signature(),coll:'*',doc:'',op:'import',file:M.name,count:items.length});ops++;await flush();
   closeModal();toast(`Import terminé : ${items.length} éléments.`)}
  catch(e){M.busy=false;M.err='Import interrompu ('+(e?.code||'erreur')+'). Les éléments déjà importés sont enregistrés ; vous pouvez relancer l\'import sans risque.';renderModal()}}
-function prefs(save){try{if(save)localStorage.setItem(UK,JSON.stringify({tree:S.tree,focus:S.focus,view:S.view,sens:S.dir}));else{const p=JSON.parse(localStorage.getItem(UK)||'{}');S.tree=p.tree||null;S.focus=p.focus||null;S.view=p.view==='fan'?'fan':'tree';S.dir=['asc','desc'].includes(p.sens)?p.sens:'all'}}catch(e){}}
+function prefs(save){try{if(save)localStorage.setItem(UK,JSON.stringify({tree:S.tree,focus:S.focus,view:S.view,sens:S.dir}));else{const p=JSON.parse(localStorage.getItem(UK)||'{}');S.tree=p.tree||null}}catch(e){}}
+/* au lancement : dernier arbre consulté, toujours en vue Arbre complète, à partir des ancêtres les plus hauts */
+function topPerson(tree){const ps=treePeople(tree);let best=null;
+ for(const p of ps){if(parentsOf(p).some(x=>P(x)?.tree===tree))continue;const {n,g}=descStats(p),k=[g,n,p.sex==='M'?1:0,-(+yr(p.birth)||9999)];
+  const i=best?k.findIndex((v,j)=>v!==best.k[j]):0;if(!best||(i>=0&&k[i]>best.k[i]))best={p,k}}
+ return best?.p||ps[0]||null}
 let tt;function toast(m){const t=$('#toast');t.textContent=m;t.hidden=false;clearTimeout(tt);tt=setTimeout(()=>t.hidden=true,5000)}
 
 /* ---------- données ---------- */
@@ -297,7 +306,7 @@ function av(p,s){const src=photoSrc(p);const c='av '+sx(p);return src?`<img clas
 const chip=p=>`<button class="chip" data-act="focus" data-id="${esc(p.id)}">${av(p,26)}${esc(fullName(p))}</button>`;
 
 function render(){
- if(S.ready){if(!S.trees.find(t=>t.id===S.tree))S.tree=S.trees[0]?.id||null;const f=P(S.focus);if(!f||f.tree!==S.tree)S.focus=treePeople(S.tree)[0]?.id||null}
+ if(S.ready){if(!S.trees.find(t=>t.id===S.tree))S.tree=S.trees[0]?.id||null;const f=P(S.focus);if(!f||f.tree!==S.tree)S.focus=topPerson(S.tree)?.id||null}
  const tr=[...S.trees].sort((a,b)=>(a.created||0)-(b.created||0)),ed=S.canEdit;
  $('#hd').innerHTML=`<p class="logo">${LOGO}<span><b>BIG</b> Généalogie</span></p>${tr.length?`<select id="treeSel" aria-label="Arbre affiché">${tr.map(t=>`<option value="${esc(t.id)}"${t.id===S.tree?' selected':''}>${esc(t.name)}</option>`).join('')}</select>`:''}${ed?`<div class="acts">${tr.length?'<button class="btn pri" data-act="add">+ Ajouter</button>':''}<details class="menu"><summary class="btn ghostb">Admin ▾</summary><div class="pop">${S.isAdmin?'<button data-act="newtree">Créer un nouvel arbre</button>'+(S.trees.length>1?'<button data-act="fetchp">Aller chercher quelqu’un dans un autre arbre</button>':'')+'<button data-act="export">Télécharger une sauvegarde</button><button data-act="import">Importer une sauvegarde</button><button data-act="admins">Gérer les admins</button><button data-act="hist">Historique des modifications</button>':''}<button data-act="pwd">Changer mon mot de passe</button><button data-act="logout">Quitter le mode Admin</button></div></details></div>`:'<button class="btn ghostb" data-act="login">Connexion Admin</button>'}`;
  const m=$('#main');document.body.classList.toggle('fs',S.full&&S.ready&&!!P(S.focus));
@@ -747,6 +756,8 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');
  else if(a==='pickd'&&canEd(b.dataset.id)){const id=b.dataset.id;pickContactPhoto().then(async blob=>{if(blob===undefined)return;if(!blob)return toast("Ce contact n'a pas de photo.");const p=P(id);if(!p)return;try{const ph=await preparePhoto(blob);await put('people',id,{...p,...ph});toast('Photo ajoutée.')}catch(e){toast("La photo n'a pas pu être enregistrée.")}}).catch(()=>toast("Impossible d'accéder aux contacts sur cet appareil."))}
  else if(a==='showpw'){const inp=b.parentElement.querySelector('input'),show=inp.type==='password';inp.type=show?'text':'password';b.textContent=show?'Masquer':'Afficher';b.setAttribute('aria-label',show?'Masquer le mot de passe':'Afficher le mot de passe');inp.focus()}
  else if(a==='login'){let who='';try{who=localStorage.getItem(UK+'-who')||''}catch(e){}M={type:'login',err:'',who};renderModal();$('#pw')?.focus()}
+ else if(a==='updlater')$('#upd').hidden=true;
+ else if(a==='updnow'){try{sessionStorage.setItem(UK+'-maj',updSeen)}catch(e){}location.reload()}
  else if(a==='logout')auth.signOut();
  else if(a==='pwd'){M={type:'pwd',err:''};renderModal()}
  else if(a==='export'&&S.isAdmin)exportBackup();
@@ -802,6 +813,18 @@ function closeFull(){if(!S.full)return;if(history.state?.full)history.back();els
 addEventListener('popstate',e=>{const v=!!e.state?.full;if(v===S.full)return;S.full=v;S.zoom=null;render()});
 document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;if(M){if(!M.busy)closeModal()}else closeFull()});
 let rz,lw=innerWidth;addEventListener('resize',()=>{if(innerWidth===lw)return;lw=innerWidth;clearTimeout(rz);rz=setTimeout(drawStage,150)});
+
+/* ---------- mise à jour : compare le code en cours à celui publié ---------- */
+const CODE=document.currentScript.textContent,CSS0=document.querySelector('style').textContent;let updSeen='',updT=0;
+async function checkUpdate(){if(!/^http/.test(location.protocol)||document.hidden||Date.now()-updT<60000)return;updT=Date.now();
+ try{const r=await fetch(location.pathname,{cache:'no-cache'});if(!r.ok)return;const d=new DOMParser().parseFromString(await r.text(),'text/html'),
+   code=[...d.scripts].map(x=>x.textContent).find(x=>x.includes(UK))||'',css=d.querySelector('style')?.textContent||'';
+  if(!code||(code===CODE&&css===CSS0))return;
+  let h=5381;for(const c of code+css)h=(h*33^c.charCodeAt(0))>>>0;const sig=String(h);if(sig===updSeen)return;
+  try{if(sessionStorage.getItem(UK+'-maj')===sig)return}catch(e){}
+  updSeen=sig;const el=$('#upd');el.innerHTML='<span><b>Nouvelle version disponible.</b> Relancez la page pour en profiter.</span><div><button class="btn" data-act="updlater">Plus tard</button><button class="btn pri" data-act="updnow">Relancer</button></div>';el.hidden=false}
+ catch(e){}}
+document.addEventListener('visibilitychange',checkUpdate);addEventListener('focus',checkUpdate);setInterval(checkUpdate,300000);setTimeout(checkUpdate,3000);
 
 /* ---------- démarrage ---------- */
 async function boot(){prefs(false);render();
